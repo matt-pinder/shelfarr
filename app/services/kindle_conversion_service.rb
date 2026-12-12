@@ -73,13 +73,13 @@ class KindleConversionService
     if pid
       begin
         Process.kill("KILL", -pid)
-      rescue Errno::ESRCH
-        nil
+      rescue Errno::ESRCH => error
+        RemoteResult::Failed.new(error)
       end
       begin
         Process.waitpid(pid)
-      rescue Errno::ECHILD
-        nil
+      rescue Errno::ECHILD => error
+        RemoteResult::Failed.new(error)
       end
     end
     raise Error, "ebook-convert timed out"

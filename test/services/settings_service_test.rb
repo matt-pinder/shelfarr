@@ -74,11 +74,7 @@ class SettingsServiceTest < ActiveSupport::TestCase
       comic_vine_api_key comic_vine_enabled discord_enabled discord_webhook_url
     ]
 
-    manual_keys = SettingsService::MANUAL_SAVE_SETTING_KEYS
-    assert_empty grouped_keys - manual_keys
-    manual_keys.each do |key|
-      assert SettingsService::DEFINITIONS.key?(key.to_sym), "unknown manual-save setting: #{key}"
-    end
+    assert_equal grouped_keys.sort, SettingsService::MANUAL_SAVE_SETTING_KEYS.sort
     (grouped_keys + [ "discord_webhook_url" ]).each do |key|
       assert SettingsService.manual_save_setting_key?(key), "expected #{key} to require an explicit save"
     end

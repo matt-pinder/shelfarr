@@ -19,8 +19,8 @@ class Setting < ApplicationRecord
         JSON.parse(value)
       rescue JSON::ParserError
         Rails.logger.warn("Invalid JSON in setting '#{key}': #{value}")
-        if value.include?(',')
-          value.split(',').map(&:strip)
+        if value.include?(",")
+          value.split(",").map(&:strip)
         else
           [ value ]
         end
@@ -39,8 +39,8 @@ class Setting < ApplicationRecord
           new_value
         rescue JSON::ParserError
           # Not valid JSON: a comma-separated list becomes an array; one value is wrapped so JSON array fields stay arrays.
-          if new_value.include?(',')
-            new_value.split(',').map(&:strip).to_json
+          if new_value.include?(",")
+            new_value.split(",").map(&:strip).to_json
           else
             [ new_value ].to_json
           end
