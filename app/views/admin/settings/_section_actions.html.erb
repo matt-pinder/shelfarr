@@ -70,6 +70,15 @@
       <%= button_tag "Test Library Platform Connection", type: "submit", formaction: test_audiobookshelf_admin_settings_path, formmethod: "post", formnovalidate: true, name: "_method", value: "post", data: { connection_probe: true, turbo_preserve_scroll: true }, class: "inline-block rounded-md px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white text-sm cursor-pointer" %>
     </div>
   </div>
+<% elsif category == "bookdrop" %>
+  <div class="border-t border-gray-800 pt-4 text-sm text-gray-400">
+    <p>
+      Set <span class="font-medium text-gray-300">BookDrop Receiver URL</span> to the address your e-reader opens
+      (for example, <code class="text-gray-200">https://books.example.com/receive</code>). This display address is separate
+      from Shelfarr's internal BookDrop URL. Keep port 3001 limited to your LAN or reverse proxy; if you expose BookDrop,
+      terminate TLS, redirect HTTP to HTTPS, and do not expose port 3001 directly.
+    </p>
+  </div>
 <% elsif category == "hardcover" %>
   <div class="flex flex-col md:flex-row md:items-start gap-4 pt-4 border-t border-gray-800">
     <div class="md:w-1/3">

@@ -14,6 +14,7 @@ class SettingsService
       audiobookshelf_comicbook_library_id audiobookshelf_audiobook_scan_library_ids
       audiobookshelf_ebook_scan_library_ids audiobookshelf_comicbook_scan_library_ids
     ],
+    bookdrop: %w[bookdrop_url bookdrop_receiver_url],
     anna_archive: %w[anna_archive_enabled anna_archive_url anna_archive_api_key],
     zlibrary: %w[zlibrary_enabled zlibrary_url zlibrary_email zlibrary_password zlibrary_remix_userid zlibrary_remix_userkey],
     hardcover: %w[
@@ -147,6 +148,20 @@ class SettingsService
     precreate_download_archives: { type: "boolean", default: false, category: "download", description: "Pre-create cached ZIP archives for eligible non-reference directory imports after library scan and completion notification so the first download is instant. When disabled, cached archives are created lazily in tmp/downloads. Reference-mode directory downloads cannot be cached and create a one-shot ZIP in the container's OS temp directory instead. Keep both locations disk-backed before downloading large books; tmpfs can OOM-kill the worker." },
 
     library_platform: { type: "string", default: "audiobookshelf", category: "audiobookshelf", description: "Library platform to sync and scan: audiobookshelf, bookorbit, or grimmory" },
+    bookdrop_url: {
+      type: "string",
+      default: "",
+      category: "bookdrop",
+      description: "Base URL Shelfarr uses to reach the self-hosted BookDrop service (for example, http://book-drop:3001).",
+      env_overridable: true
+    },
+    bookdrop_receiver_url: {
+      type: "string",
+      default: "",
+      category: "bookdrop",
+      description: "Address users open on their e-reader to receive books (for example, https://books.example.com/receive). This is displayed in the Library and is separate from Shelfarr's internal BookDrop URL.",
+      env_overridable: true
+    },
     audiobookshelf_url: { type: "string", default: "", category: "audiobookshelf", description: "Base URL for Audiobookshelf. Use the Docker service name or a LAN IP (for example, http://audiobookshelf:13378)." },
     audiobookshelf_api_key: { type: "string", default: "", category: "audiobookshelf", description: "API token from Audiobookshelf user settings" },
     bookorbit_url: { type: "string", default: "", category: "audiobookshelf", description: "Base URL for BookOrbit (e.g., http://localhost:3000)" },
@@ -308,6 +323,7 @@ class SettingsService
     "indexer" => "Indexer",
     "download" => "Download Settings",
     "audiobookshelf" => "Library Platform",
+    "bookdrop" => "BookDrop",
     "anna_archive" => "Anna's Archive",
     "zlibrary" => "Z-Library",
     "gutenberg" => "Project Gutenberg",
@@ -339,6 +355,8 @@ class SettingsService
     newznab_url: "Newznab URL",
     library_platform: "Active Library Platform",
     audiobookshelf_url: "Audiobookshelf URL",
+    bookdrop_url: "BookDrop URL",
+    bookdrop_receiver_url: "BookDrop Receiver URL",
     audiobookshelf_api_key: "Audiobookshelf API Key",
     bookorbit_url: "BookOrbit URL",
     bookorbit_username: "BookOrbit Username",

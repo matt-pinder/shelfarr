@@ -422,11 +422,48 @@ class LibraryController < ApplicationController
     @book = Book.acquired.find(params[:id])
     @user_request = @book.requests.completed.first
     @attention_request = @book.requests.where(attention_needed: true).first
+    @bookdrop_configured = BookDropClient.configured?
+    @bookdrop_receiver_url = SettingsService.get(:bookdrop_receiver_url).to_s.strip.presence ||
+      "http://<server-ip>:3001/receive"
   end
 
   def download
     @book = Book.acquired.find(params[:id])
     serve_library_book_download
+  end
+
+  def send_to_ereader
+    @book = Book.ebooks.acquired.find(params[:id])
+    boundary = canonical_download_boundary(@book.file_path)
+
+    unless boundary.kind == :file
+      redirect_to library_path(@book),
+        alert: "BookDrop can only receive a single ebook file, not a folder or multi-file book."
+      return
+    end
+
+    filename = File.basename(boundary.target)
+    file = FileCopyService.open_pinned_regular_file(
+      boundary.target,
+      root: boundary.root,
+      expected_device: boundary.device,
+      expected_inode: boundary.inode
+    )
+    BookDropClient.new.upload(
+      code: params[:device_code],
+      file: file,
+      filename: filename
+    )
+    redirect_to library_path(@book), notice: "Sent \"#{@book.title}\" to BookDrop."
+  rescue BookDropClient::Error => error
+    redirect_to library_path(@book), alert: error.message
+  rescue LibraryFileDownload::UnsafeDownloadPathError, SystemCallError, ArgumentError => error
+    Rails.logger.warn(
+      "[LibraryController] Could not safely open ebook ##{@book&.id} for BookDrop: #{error.class}"
+    )
+    redirect_to library_path(@book), alert: "Shelfarr could not safely read this ebook for BookDrop."
+  ensure
+    file&.close unless file&.closed?
   end
 
   def retry_post_processing

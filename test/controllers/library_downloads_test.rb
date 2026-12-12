@@ -26,6 +26,36 @@ class LibraryDownloadsTest < ActionDispatch::IntegrationTest
     assert_select "body", text: /no associated download request/, count: 0
   end
 
+  test "ebook details show the BookDrop delivery form when configured" do
+    SettingsService.set(:bookdrop_url, "http://book-drop:3001")
+    SettingsService.set(:bookdrop_receiver_url, "https://books.example.test/receive")
+
+    get library_path(@book)
+
+    assert_response :success
+    assert_select "code", text: "https://books.example.test/receive"
+    assert_select "form[action='#{send_to_ereader_library_path(@book)}'][method='post']" do
+      assert_select "input[name='device_code'][required][maxlength='4']"
+      assert_select "input[type='submit'][value='Send to e-reader']"
+    end
+  end
+
+  test "sends an acquired ebook to the e-reader and closes the file" do
+    SettingsService.set(:bookdrop_url, "http://book-drop:3001")
+    upload = nil
+    client = Object.new
+    client.define_singleton_method(:upload) { |**arguments| upload = arguments }
+
+    BookDropClient.stub(:new, client) do
+      post send_to_ereader_library_path(@book), params: { device_code: "A2CD" }
+    end
+
+    assert_redirected_to library_path(@book)
+    assert_equal "A2CD", upload[:code]
+    assert_equal File.basename(@path), upload[:filename]
+    assert upload[:file].closed?
+  end
+
   test "signed-in user downloads upload-only bytes without request provenance" do
     assert_no_difference "Request.count" do
       get "/library/#{@book.id}/download"

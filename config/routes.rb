@@ -46,6 +46,7 @@ Rails.application.routes.draw do
   resources :library, only: [ :index, :show, :destroy ] do
     member do
       get :download
+      post :send_to_ereader
       post :retry_post_processing
     end
   end

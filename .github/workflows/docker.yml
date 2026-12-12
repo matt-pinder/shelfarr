@@ -1,6 +1,9 @@
-name: Weekly Release
+name: Release
 
 on:
+  push:
+    branches:
+      - main
   schedule:
     # Monday at 04:17 UTC. The off-hour minute avoids GitHub's busiest cron window.
     - cron: "17 4 * * 1"
@@ -14,7 +17,7 @@ env:
 # A manual run and the weekly run must never calculate the same calendar
 # version or move the stable image tags at the same time.
 concurrency:
-  group: weekly-release-main
+  group: release-main
   cancel-in-progress: false
 
 jobs:
