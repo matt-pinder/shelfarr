@@ -1,5 +1,5 @@
 <h1>Kindle Library</h1>
-<p>Choose a book to save to your Kindle. The best available copy is selected for you.</p>
+<p>Newest books first. Choose a book to save to your Kindle.</p>
 <% if flash[:alert].present? %><p role="alert"><%= flash[:alert] %></p><% end %>
 
 <form action="<%= kindle_path %>" method="get">
@@ -9,15 +9,20 @@
 </form>
 
 <% if @books.empty? %>
-  <p>No Kindle-format books found.</p>
+  <p>No acquired ebooks found.</p>
 <% end %>
 
 <% @books.each do |book| %>
-  <% format = File.extname(book.file_path).delete_prefix(".").upcase %>
+  <% selected = @downloads[book.id] %>
+  <% format = selected.last.upcase if selected && !RemoteResult.failed?(selected) %>
   <div class="book">
     <h2><%= book.title %></h2>
-    <p><%= book.author %> &middot; <%= KindleController::CONVERTIBLE_FORMATS.include?(format.downcase) ? "MOBI (from #{format})" : format %></p>
-    <a class="download" href="<%= kindle_download_path(book) %>">Download book</a>
+    <p><%= book.author %><% if format %> &middot; <%= KindleController::CONVERTIBLE_FORMATS.include?(format.downcase) ? "MOBI (from #{format})" : format %><% end %></p>
+    <% if format %>
+      <a class="download" href="<%= kindle_download_path(book) %>">Download book</a>
+    <% else %>
+      <p>No supported ebook file is available for this title.</p>
+    <% end %>
   </div>
 <% end %>
 

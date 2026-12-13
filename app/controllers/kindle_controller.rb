@@ -13,12 +13,14 @@ class KindleController < ActionController::Base
   # converting. Rich source formats come before plain text and PDF.
   FORMAT_PRIORITY = %w[mobi azw prc azw3 epub fb2 docx odt html rtf txt pdf djvu].freeze
   PAGE_SIZE = 25
+  MAX_DIRECTORY_ENTRIES = 500
+  MAX_DIRECTORY_DEPTH = 5
 
   def index
     response.headers["Cache-Control"] = "private, no-store"
     @query = params[:q].to_s.strip.first(200)
     @page = params[:page].to_i.clamp(1, 1_000_000)
-    books = kindle_books
+    books = Book.acquired.ebooks
     if @query.present?
       term = "%#{ActiveRecord::Base.sanitize_sql_like(@query)}%"
       books = books.where("title LIKE :term OR author LIKE :term", term: term)
@@ -27,23 +29,26 @@ class KindleController < ActionController::Base
       "PARTITION BY LOWER(TRIM(books.title)), LOWER(TRIM(COALESCE(books.author, ''))) " \
       "ORDER BY #{format_priority_sql}, books.id) AS kindle_rank")
     @books = Book.from("(#{ranked.to_sql}) books").where("kindle_rank = 1")
-      .order(Arel.sql("LOWER(title), LOWER(author), id"))
+      .order(Arel.sql("created_at DESC, id DESC"))
       .offset((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1).to_a
     @next_page = @books.length > PAGE_SIZE
     @books = @books.first(PAGE_SIZE)
+    @downloads = @books.to_h { |book| [ book.id, kindle_file_for(book) ] }
   end
 
   def download
-    @book = kindle_books.find(params[:id])
-    boundary = canonical_download_boundary(@book.file_path)
-    raise ActiveRecord::RecordNotFound unless boundary.kind == :file
+    @book = Book.acquired.ebooks.find(params[:id])
+    selected = kindle_file_for(@book)
+    raise ActiveRecord::RecordNotFound if selected.nil? || RemoteResult.failed?(selected)
 
-    if CONVERTIBLE_FORMATS.include?(File.extname(@book.file_path).delete_prefix(".").downcase)
+    boundary, input_format = selected
+
+    if CONVERTIBLE_FORMATS.include?(input_format)
       file = KindleConversionService.call(boundary: boundary,
-        input_format: File.extname(@book.file_path).delete_prefix(".").downcase)
+        input_format: input_format)
       send_pinned_file(file, filename: "book-#{@book.id}.mobi", type: "application/x-mobipocket-ebook")
     else
-      serve_library_book_download
+      send_single_file(boundary, @book)
     end
   rescue KindleConversionService::Error => error
     Rails.logger.warn "[Kindle] Conversion failed for book ##{@book&.id}: #{error.message}"
@@ -60,11 +65,56 @@ class KindleController < ActionController::Base
     }.join(" ")} ELSE #{FORMAT_PRIORITY.length} END"
   end
 
-  def kindle_books
-    Book.acquired.ebooks.where(
-      AVAILABLE_FORMATS.map { "LOWER(file_path) LIKE ?" }.join(" OR "),
-      *AVAILABLE_FORMATS.map { |format| "%.#{format}" }
-    )
+  def kindle_file_for(book)
+    boundary = canonical_download_boundary(book.file_path)
+    return authorized_kindle_file(book.file_path, boundary) if boundary.kind == :file
+    return if boundary.target == boundary.root
+
+    best = nil
+    stack = [ [ boundary.target, 0 ] ]
+    scanned = 0
+    until stack.empty?
+      directory, depth = stack.pop
+      Dir.each_child(directory) do |name|
+        scanned += 1
+        return best if scanned > MAX_DIRECTORY_ENTRIES
+
+        path = File.join(directory, name)
+        stat = File.lstat(path)
+        if stat.directory?
+          stack << [ path, depth + 1 ] if depth < MAX_DIRECTORY_DEPTH
+          next
+        end
+        next unless stat.file? || stat.symlink?
+
+        candidate = authorized_kindle_file(path)
+        next if candidate.nil? || RemoteResult.failed?(candidate)
+
+        best = candidate if best.nil? || format_rank(candidate.last) < format_rank(best.last)
+        return best if format_rank(best.last).zero?
+      end
+    end
+    best
+  rescue UnsafeDownloadPathError, FileCopyService::UnsafePathError,
+    SystemCallError, ArgumentError => error
+    RemoteResult::Failed.new(error)
+  end
+
+  def authorized_kindle_file(path, boundary = nil)
+    format = File.extname(path).delete_prefix(".").downcase
+    return unless AVAILABLE_FORMATS.include?(format)
+
+    boundary ||= canonical_download_boundary(path)
+    return unless boundary.kind == :file
+
+    [ boundary, format ]
+  rescue UnsafeDownloadPathError, FileCopyService::UnsafePathError,
+    SystemCallError, ArgumentError => error
+    RemoteResult::Failed.new(error)
+  end
+
+  def format_rank(format)
+    FORMAT_PRIORITY.index(format) || FORMAT_PRIORITY.length
   end
 
   def download_book

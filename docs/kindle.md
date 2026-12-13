@@ -1,8 +1,8 @@
 # Kindle library in this fork
 
-Open `http://YOUR-SERVER:5056/kindle` on the Kindle and sign in with a Shelfarr account. The page uses plain HTML, large download buttons, and no JavaScript. It directly downloads locally acquired `.azw`, `.azw3`, `.prc`, `.mobi`, and `.txt` ebooks. For `.epub`, `.pdf`, `.fb2`, `.djvu`, `.docx`, `.rtf`, `.html`, and `.odt` ebooks, it converts a temporary copy to MOBI with Calibre and sends that file. Conversion may take up to two minutes; the source and output are limited to 256 MiB each. The library original is unchanged. DRM-protected files cannot be converted. Directory-backed books are not converted. Kindle model and firmware determine which formats can actually be opened.
+Open `http://YOUR-SERVER:5056/kindle` on the Kindle and sign in with a Shelfarr account. The page uses plain HTML, large download buttons, and no JavaScript. It shows acquired ebooks newest first. For books stored as folders, it selects a supported ebook file inside the folder instead of sending the ZIP used by the main Library page. It directly downloads `.azw`, `.azw3`, `.prc`, `.mobi`, and `.txt` files. For `.epub`, `.pdf`, `.fb2`, `.djvu`, `.docx`, `.rtf`, `.html`, and `.odt` files, it converts a temporary copy to MOBI with Calibre and sends that file. Conversion may take up to two minutes; the source and output are limited to 256 MiB each. The library original is unchanged. DRM-protected files cannot be converted. Kindle model and firmware determine which formats can actually be opened.
 
-The Kindle catalog shows one recommended copy for each title and author. It prefers an existing MOBI file, then other Kindle files and rich ebook sources, with plain text and PDF lower in the order. The same title by a different author remains a separate entry.
+The Kindle catalog shows one recommended copy for each title and author. It prefers an existing MOBI file, then other Kindle files and rich ebook sources, with plain text and PDF lower in the order. The same title by a different author remains a separate entry. A book with no supported file remains visible without a download button.
 
 ## Publish your fork to GHCR
 
