@@ -77,6 +77,7 @@ Rails.application.routes.draw do
 
   resources :requests, only: [ :index, :show, :new, :create, :destroy ] do
     member do
+      get :live_version
       get :download
       post :manual_magnet
       post :manual_nzb

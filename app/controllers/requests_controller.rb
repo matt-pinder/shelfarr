@@ -13,7 +13,7 @@ class RequestsController < ApplicationController
     audiobookshelf_comicbook_scan_library_ids
   ].freeze
 
-  before_action :set_request, only: [ :show, :destroy, :retry, :manual_magnet, :manual_nzb ]
+  before_action :set_request, only: [ :show, :live_version, :destroy, :retry, :manual_magnet, :manual_nzb ]
   before_action :set_request_for_download, only: [ :download ]
   rescue_from ActiveRecord::RecordNotFound, with: :record_not_found
 
@@ -119,6 +119,13 @@ class RequestsController < ApplicationController
   def show
     @request_events = Current.user.admin? ? @request.request_events.recent.limit(10) : RequestEvent.none
     @store_offers = StoreProviderRegistry.visible_offers_for(@request).best_first.to_a
+  end
+
+  # HTTP fallback for request pages when the Action Cable broadcast cannot
+  # reach the browser. The version excludes all request/diagnostic details.
+  def live_version
+    response.headers["Cache-Control"] = "no-store"
+    render json: { version: @request.show_refresh_version }
   end
 
   def new

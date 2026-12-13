@@ -256,6 +256,61 @@ class RequestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", @pending_request.book.title
     assert_select "meta[name='action-cable-url']", 1
     assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", 1
+    assert_select "[data-controller='request-live-refresh'][data-request-live-refresh-url-value=?]", live_version_request_path(@pending_request) do |elements|
+      assert_equal @pending_request.reload.show_refresh_version, elements.first["data-request-live-refresh-version-value"]
+    end
+  end
+
+  test "live version changes with download status and diagnostic events" do
+    get live_version_request_path(@pending_request)
+    assert_response :success
+    assert_equal "no-store", response.headers["Cache-Control"]
+    original_version = response.parsed_body.fetch("version")
+
+    get live_version_request_path(@pending_request)
+    assert_equal original_version, response.parsed_body.fetch("version")
+
+    download = @pending_request.downloads.create!(name: "Queued", status: :queued)
+    get live_version_request_path(@pending_request)
+    download_version = response.parsed_body.fetch("version")
+    assert_not_equal original_version, download_version
+
+    download.update!(status: :downloading, progress: 42)
+    get live_version_request_path(@pending_request)
+    progress_version = response.parsed_body.fetch("version")
+    assert_not_equal download_version, progress_version
+
+    @pending_request.request_events.create!(event_type: "dispatch_started", source: "DownloadJob", message: "Dispatching")
+    get live_version_request_path(@pending_request)
+    assert_not_equal progress_version, response.parsed_body.fetch("version")
+  end
+
+  test "live version changes when the request status changes" do
+    get live_version_request_path(@pending_request)
+    original_version = response.parsed_body.fetch("version")
+
+    @pending_request.update!(status: :searching)
+    get live_version_request_path(@pending_request)
+    assert_not_equal original_version, response.parsed_body.fetch("version")
+  end
+
+  test "live version only exposes the current user's requests" do
+    other_request = Request.create!(book: books(:audiobook_acquired), user: @admin, status: :pending)
+
+    get live_version_request_path(other_request)
+    assert_response :not_found
+
+    sign_out
+    get live_version_request_path(@pending_request)
+    assert_response :redirect
+  end
+
+  test "completed request does not install the fallback poller" do
+    @pending_request.update!(status: :completed, completed_at: Time.current)
+
+    get request_path(@pending_request)
+    assert_response :success
+    assert_select "[data-controller='request-live-refresh']", count: 0
   end
 
   test "show presents DRM-free store offers to the request owner" do

@@ -825,6 +825,21 @@ class Request < ApplicationRecord
     broadcast_refresh_later_to self
   end
 
+  # A lightweight version token for HTTP polling when Turbo's Action Cable
+  # connection is unavailable (for example, behind a reverse proxy). Include
+  # the associations rendered by the show page so diagnostic events, results,
+  # and download progress are detected even if Request itself is unchanged.
+  def show_refresh_version
+    components = [ id, updated_at&.iso8601(6), book.updated_at&.iso8601(6) ]
+
+    %i[downloads request_events search_results store_offers].each do |association|
+      count, newest = public_send(association).pick(Arel.sql("COUNT(*)"), Arel.sql("MAX(updated_at)"))
+      components.concat([ count, newest.to_s ])
+    end
+
+    Digest::SHA256.hexdigest(components.join(":"))
+  end
+
   private
 
   # Failed rows are normally history. An archive-only torrent keeps its import
