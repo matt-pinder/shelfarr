@@ -117,7 +117,9 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
 
       mobi_path = File.join(dir, "converted.mobi")
       File.binwrite(mobi_path, "converted")
-      KindleConversionService.stub(:call, ->(boundary:, input_format:) {
+      expected_book = book
+      KindleConversionService.stub(:call, ->(boundary:, input_format:, book:) {
+        assert_equal expected_book, book
         assert_equal File.realpath(File.join(chapter_folder, "book.epub")), boundary.target
         assert_equal "epub", input_format
         File.open(mobi_path, "rb")
@@ -174,7 +176,9 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
       File.binwrite(converted_path, "converted bytes")
       converted = false
 
-      KindleConversionService.stub(:call, ->(boundary:, input_format:) {
+      expected_book = book
+      KindleConversionService.stub(:call, ->(boundary:, input_format:, book:) {
+        assert_equal expected_book, book
         assert_equal "epub", input_format
         assert_equal File.realpath(source_path), boundary.target
         converted = true

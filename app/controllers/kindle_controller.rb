@@ -45,7 +45,7 @@ class KindleController < ActionController::Base
 
     if CONVERTIBLE_FORMATS.include?(input_format)
       file = KindleConversionService.call(boundary: boundary,
-        input_format: input_format)
+        input_format: input_format, book: @book)
       send_pinned_file(file, filename: "book-#{@book.id}.mobi", type: "application/x-mobipocket-ebook")
     else
       send_single_file(boundary, @book)
