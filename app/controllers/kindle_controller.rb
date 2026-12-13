@@ -21,7 +21,7 @@ class KindleController < ActionController::Base
     response.headers["Cache-Control"] = "private, no-store"
     @query = params[:q].to_s.strip.first(200)
     @page = params[:page].to_i.clamp(1, 1_000_000)
-    books = Book.acquired.ebooks
+    books = requested_ebooks
     if @query.present?
       term = "%#{ActiveRecord::Base.sanitize_sql_like(@query)}%"
       books = books.where("title LIKE :term OR author LIKE :term", term: term)
@@ -38,7 +38,7 @@ class KindleController < ActionController::Base
   end
 
   def download
-    @book = Book.acquired.ebooks.find(params[:id])
+    @book = requested_ebooks.find(params[:id])
     selected = kindle_file_for(@book)
     raise ActiveRecord::RecordNotFound if selected.nil? || RemoteResult.failed?(selected)
 
@@ -64,6 +64,13 @@ class KindleController < ActionController::Base
   end
 
   private
+
+  # Only expose acquired ebooks linked to this signed-in user, including for
+  # admins. Filter before title/author ranking so another user's preferred
+  # format cannot hide this user's requested copy.
+  def requested_ebooks
+    Book.acquired.ebooks.where(id: Request.for_user(Current.user).select(:book_id))
+  end
 
   # Use metadata rather than a source path or database ID for Kindle downloads.
   # Keep names short and portable for older Kindle browsers and USB transfers.

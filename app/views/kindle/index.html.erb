@@ -1,5 +1,5 @@
 <h1>Kindle Library</h1>
-<p>Newest books first. Choose a book to save to your Kindle.</p>
+<p>Your requested ebooks, newest first. Choose a book to save to your Kindle.</p>
 <% if flash[:alert].present? %><p role="alert"><%= flash[:alert] %></p><% end %>
 
 <form action="<%= kindle_path %>" method="get">
@@ -9,7 +9,7 @@
 </form>
 
 <% if @books.empty? %>
-  <p>No acquired ebooks found.</p>
+  <p>No acquired ebooks from your requests found.</p>
 <% end %>
 
 <% @books.each do |book| %>
