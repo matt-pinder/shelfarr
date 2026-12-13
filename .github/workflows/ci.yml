@@ -11,29 +11,60 @@ permissions:
 
 jobs:
   quality:
+    name: Quality (${{ matrix.check }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: static
+            packages: libvips42t64
+          - check: system
+            packages: libvips42t64
+          - check: coverage
+            packages: libvips42t64 iptables ffmpeg calibre
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
 
       - name: Install native dependencies
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y iptables libvips
+        env:
+          NATIVE_PACKAGES: ${{ matrix.packages }}
+        run: |
+          read -r -a packages <<< "$NATIVE_PACKAGES"
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y "${packages[@]}"
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
           bundler-cache: true
 
+      - name: Verify job dependencies
+        env:
+          QUALITY_CHECK: ${{ matrix.check }}
+        run: |
+          # The SkippedTest RuboCop rule loads the Rails test environment, too.
+          bundle exec ruby -e 'require "vips"; puts "libvips loaded"'
+          if [[ "$QUALITY_CHECK" == "system" ]]; then
+            command -v google-chrome
+            command -v chromedriver || test -x "${CHROMEWEBDRIVER:-}/chromedriver"
+          elif [[ "$QUALITY_CHECK" == "coverage" ]]; then
+            for executable in ebook-convert ffmpeg ffprobe ip6tables; do
+              command -v "$executable"
+            done
+          fi
+
       - name: Prepare test database
         env:
           RAILS_ENV: test
         run: bin/rails db:test:prepare
 
-      - name: Run quality gate
+      - name: Run quality check
         env:
           RAILS_ENV: test
-        run: bin/quality push
+        run: bin/quality push ${{ matrix.check }}
 
   companion:
     runs-on: ubuntu-latest
@@ -70,12 +101,17 @@ jobs:
           --no-restore
           --nologo
 
+      - name: Verify companion Docker dependencies
+        run: |
+          command -v docker
+          command -v curl
+          docker info >/dev/null
+
       - name: Smoke test container
         working-directory: services/libation_companion
         run: ./tests/container-smoke.sh
 
   filesystem-contracts:
-    needs: [quality]
     strategy:
       fail-fast: false
       matrix:
@@ -88,7 +124,12 @@ jobs:
         uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
 
       - name: Install native dependencies
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y cifs-utils libvips
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y cifs-utils libvips42t64
+
+      - name: Verify CIFS and Docker dependencies
+        run: |
+          command -v mount.cifs
+          docker info >/dev/null
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0

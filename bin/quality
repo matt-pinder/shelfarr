@@ -11,6 +11,8 @@ TEST_ROOT = File.join(ROOT, "test")
 module Quality
   module_function
 
+  PUSH_CHECKS = %w[static system coverage].freeze
+
   MUTANT_NOISE_PATTERNS = [
     /\Awarning: parser\/current is loading parser\/ruby33,/,
     %r{\APlease see https://github.com/whitequark/parser#compatibility-with-ruby-mri\.?\z}
@@ -48,7 +50,7 @@ module Quality
     when "mutant"
       run_mutant(argv)
     when "push"
-      run_push
+      run_push(argv) ? 0 : 1
     else
       warn usage
       1
@@ -93,14 +95,25 @@ module Quality
     success
   end
 
-  def run_push
-    success = true
-    success &&= run("RuboCop", "bin/rubocop", "--force-exclusion", "--format", "quiet", "--fail-level", "warning")
-    success &&= run_brakeman
-    success &&= run("Tests", "bin/rails", "test")
-    success &&= run("System tests", "bin/rails", "test:system")
-    success &&= run_coverage
-    success ? 0 : 1
+  def run_push(argv = [])
+    unless argv.empty? || (argv.size == 1 && PUSH_CHECKS.include?(argv.first))
+      warn usage
+      return false
+    end
+
+    checks = argv.empty? ? PUSH_CHECKS : argv
+    checks.all? do |check|
+      case check
+      when "static"
+        run("RuboCop", "bin/rubocop", "--force-exclusion", "--format", "quiet", "--fail-level", "warning") &&
+          run_brakeman
+      when "system"
+        run("System tests", "bin/rails", "test:system")
+      when "coverage"
+        # Coverage already runs the complete Rails suite; no second test run needed.
+        run_coverage
+      end
+    end
   end
 
   def run_coverage(argv = [])
@@ -297,6 +310,9 @@ module Quality
         bin/quality mutant SettingsService*
         bin/quality mutant app/services/settings_service.rb
         bin/quality push
+        bin/quality push static
+        bin/quality push system
+        bin/quality push coverage
         bin/quality deep
     TEXT
   end

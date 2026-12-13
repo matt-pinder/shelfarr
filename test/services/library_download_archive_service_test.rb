@@ -61,6 +61,28 @@ class LibraryDownloadArchiveServiceTest < ActiveSupport::TestCase
     end
   end
 
+  test "audiobook archive adds a cached virtual playlist only when missing" do
+    @book = Book.create!(title: "Audio Book", author: "Author", book_type: :audiobook, file_path: @source_path)
+    File.binwrite(File.join(@source_path, "part10.mp3"), "ten")
+    File.binwrite(File.join(@source_path, "part2.mp3"), "two")
+    first = build_archive
+    assert_equal first, build_archive
+
+    Zip::File.open(first) do |archive|
+      assert_equal "#EXTM3U\n./part2.mp3\n./part10.mp3\n",
+        archive.get_input_stream("playlist.m3u").read
+    end
+    assert_not File.exist?(File.join(@source_path, "playlist.m3u"))
+
+    File.binwrite(File.join(@source_path, "custom.m3u8"), "#EXTM3U\npart10.mp3\n")
+    second = build_archive
+    refute_equal first, second
+    Zip::File.open(second) do |archive|
+      assert archive.find_entry("custom.m3u8")
+      refute archive.find_entry("playlist.m3u")
+    end
+  end
+
   test "cache identity changes when an empty nested directory stat changes" do
     File.binwrite(File.join(@source_path, "chapter.m4b"), "chapter")
     empty_directory = File.join(@source_path, "booklet")
@@ -167,14 +189,15 @@ class LibraryDownloadArchiveServiceTest < ActiveSupport::TestCase
     assert_equal cache_path, build_archive
   end
 
-  test "archive cache identity invalidates the previous filename encoding format" do
+  test "archive cache identity invalidates the previous format version" do
     File.binwrite(File.join(@source_path, "book.epub"), "ebook bytes")
-    legacy_path = nil
+    previous_path = nil
     current_version = LibraryDownloadArchiveService::CACHE_FORMAT_VERSION
+    assert_operator current_version, :>, 1
     begin
       LibraryDownloadArchiveService.send(:remove_const, :CACHE_FORMAT_VERSION)
-      LibraryDownloadArchiveService.const_set(:CACHE_FORMAT_VERSION, 3)
-      legacy_path = build_archive
+      LibraryDownloadArchiveService.const_set(:CACHE_FORMAT_VERSION, current_version - 1)
+      previous_path = build_archive
     ensure
       LibraryDownloadArchiveService.send(:remove_const, :CACHE_FORMAT_VERSION)
       LibraryDownloadArchiveService.const_set(:CACHE_FORMAT_VERSION, current_version)
@@ -182,9 +205,10 @@ class LibraryDownloadArchiveServiceTest < ActiveSupport::TestCase
 
     cache_path = build_archive
 
-    refute_equal legacy_path, cache_path
-    assert File.file?(legacy_path)
-    assert_match(/_v4_/, File.basename(cache_path))
+    refute_equal previous_path, cache_path
+    assert File.file?(previous_path)
+    assert File.file?(cache_path)
+    assert_match(/_v#{current_version}_/, File.basename(cache_path))
   end
 
   test "ZIP snapshot comparison treats binary and UTF-8 names with the same bytes as equal" do

@@ -6,6 +6,9 @@ module LibraryFileDownload
   class UnsafeDownloadPathError < StandardError; end
   DownloadBoundary = Data.define(:target, :root, :device, :inode, :kind)
   MAX_ARCHIVE_DOWNLOAD_FILENAME_BYTES = 120
+  EBOOK_DOWNLOAD_FORMATS = %w[epub mobi azw3 azw pdf fb2 djvu txt docx odt rtf html htm].freeze
+  MAX_EBOOK_DIRECTORY_ENTRIES = 2_000
+  MAX_EBOOK_DIRECTORY_DEPTH = 8
 
   private
 
@@ -38,12 +41,58 @@ module LibraryFileDownload
         return
       end
 
-      send_zipped_directory(boundary.target, book, output_root: boundary.root)
+      ebook_boundary = preferred_ebook_download(boundary.target) if book.ebook?
+      if ebook_boundary && !RemoteResult.failed?(ebook_boundary)
+        send_single_file(ebook_boundary, book)
+      else
+        send_zipped_directory(boundary.target, book, output_root: boundary.root)
+      end
     else
       send_single_file(boundary, book)
     end
   end
 
+
+  # Ebooks stored in a folder are downloaded directly rather than as a ZIP.
+  # Examine only bounded, non-followed directory entries and verify the
+  # selected leaf through the same pinned-file boundary checks as other files.
+  def preferred_ebook_download(directory)
+    candidates = []
+    pending = [ [ directory, 0 ] ]
+    visited = 0
+
+    until pending.empty?
+      parent, depth = pending.pop
+      Dir.each_child(parent) do |name|
+        visited += 1
+        return if visited > MAX_EBOOK_DIRECTORY_ENTRIES
+
+        path = File.join(parent, name)
+        stat = File.lstat(path)
+        if stat.directory?
+          pending << [ path, depth + 1 ] if depth < MAX_EBOOK_DIRECTORY_DEPTH
+          next
+        end
+        next unless stat.file? || stat.symlink?
+
+        format = File.extname(name).delete_prefix(".").downcase
+        priority = EBOOK_DOWNLOAD_FORMATS.index(format)
+        next unless priority
+
+        candidate = canonical_download_boundary(path)
+        next unless candidate.kind == :file
+
+        candidates << [ priority, path.downcase, candidate ]
+      rescue UnsafeDownloadPathError, SystemCallError, ArgumentError
+        # An inaccessible or unauthorized file is never a download candidate.
+        next
+      end
+    end
+
+    candidates.min_by { |priority, name, _boundary| [ priority, name ] }&.last
+  rescue SystemCallError, ArgumentError => error
+    RemoteResult::Failed.new(error)
+  end
 
   def send_single_file(boundary, book)
     path = boundary.target
@@ -138,6 +187,10 @@ module LibraryFileDownload
             IO.copy_stream(input, out)
           end
         end
+      end
+      if book.audiobook?
+        playlist = AudiobookDownloadPlaylist.build(entries.map(&:first))
+        zip.get_output_stream(AudiobookDownloadPlaylist::FILENAME) { |out| out.write(playlist) } if playlist
       end
     end
     archive_stat = File.lstat(tmp.path)

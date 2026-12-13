@@ -256,6 +256,61 @@ class RequestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", @pending_request.book.title
     assert_select "meta[name='action-cable-url']", 1
     assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", 1
+    assert_select "[data-controller='request-live-refresh'][data-request-live-refresh-url-value=?]", live_version_request_path(@pending_request) do |elements|
+      assert_equal @pending_request.reload.show_refresh_version, elements.first["data-request-live-refresh-version-value"]
+    end
+  end
+
+  test "live version changes with download status and diagnostic events" do
+    get live_version_request_path(@pending_request)
+    assert_response :success
+    assert_equal "no-store", response.headers["Cache-Control"]
+    original_version = response.parsed_body.fetch("version")
+
+    get live_version_request_path(@pending_request)
+    assert_equal original_version, response.parsed_body.fetch("version")
+
+    download = @pending_request.downloads.create!(name: "Queued", status: :queued)
+    get live_version_request_path(@pending_request)
+    download_version = response.parsed_body.fetch("version")
+    assert_not_equal original_version, download_version
+
+    download.update!(status: :downloading, progress: 42)
+    get live_version_request_path(@pending_request)
+    progress_version = response.parsed_body.fetch("version")
+    assert_not_equal download_version, progress_version
+
+    @pending_request.request_events.create!(event_type: "dispatch_started", source: "DownloadJob", message: "Dispatching")
+    get live_version_request_path(@pending_request)
+    assert_not_equal progress_version, response.parsed_body.fetch("version")
+  end
+
+  test "live version changes when the request status changes" do
+    get live_version_request_path(@pending_request)
+    original_version = response.parsed_body.fetch("version")
+
+    @pending_request.update!(status: :searching)
+    get live_version_request_path(@pending_request)
+    assert_not_equal original_version, response.parsed_body.fetch("version")
+  end
+
+  test "live version only exposes the current user's requests" do
+    other_request = Request.create!(book: books(:audiobook_acquired), user: @admin, status: :pending)
+
+    get live_version_request_path(other_request)
+    assert_response :not_found
+
+    sign_out
+    get live_version_request_path(@pending_request)
+    assert_response :redirect
+  end
+
+  test "completed request does not install the fallback poller" do
+    @pending_request.update!(status: :completed, completed_at: Time.current)
+
+    get request_path(@pending_request)
+    assert_response :success
+    assert_select "[data-controller='request-live-refresh']", count: 0
   end
 
   test "show presents DRM-free store offers to the request owner" do
@@ -2424,9 +2479,10 @@ class RequestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "application/zip", response.content_type
     assert_operator response.body.bytesize, :>, 0
     Zip::File.open_buffer(response.body) do |archive|
-      assert_equal [ "book.m4b", "cover.txt" ], archive.entries.map(&:name).sort
+      assert_equal [ "book.m4b", "cover.txt", "playlist.m3u" ], archive.entries.map(&:name).sort
       assert_equal "archived debrid audio", archive.read("book.m4b")
       assert_equal "regular sidecar", archive.read("cover.txt")
+      assert_equal "#EXTM3U\n./book.m4b\n", archive.read("playlist.m3u")
     end
   ensure
     FileUtils.rm_rf(temp_dir)
@@ -2756,6 +2812,25 @@ class RequestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Invalid file path", flash[:alert]
   ensure
     FileUtils.rm_rf(temp_dir)
+  end
+
+  test "request download sends a folder-backed ebook directly" do
+    root = Dir.mktmpdir("request-ebook-download")
+    directory = File.join(root, "Ebook")
+    FileUtils.mkdir_p(directory)
+    File.binwrite(File.join(directory, "book.epub"), "requested epub bytes")
+    File.binwrite(File.join(directory, "cover.jpg"), "cover bytes")
+    SettingsService.set(:ebook_output_path, root)
+    book = Book.create!(title: "Requested Book", author: "Reader", book_type: :ebook, file_path: directory)
+    request = Request.create!(book: book, user: @user, status: :completed)
+
+    get download_request_path(request)
+
+    assert_response :success
+    assert_equal "requested epub bytes", response.body
+    assert_includes response.headers["Content-Disposition"], "book.epub"
+  ensure
+    FileUtils.rm_rf(root) if root
   end
 
   test "download sends zipped directory" do

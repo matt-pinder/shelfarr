@@ -31,6 +31,29 @@ class RequestLiveUpdatesTest < ActiveSupport::TestCase
     ActiveJob::Base.queue_adapter = @old_queue_adapter
   end
 
+  test "show refresh version detects search result and store offer changes" do
+    original_version = @request.show_refresh_version
+
+    @request.search_results.create!(guid: "version-result", title: "Result")
+    result_version = @request.show_refresh_version
+    assert_not_equal original_version, result_version
+
+    @request.search_results.delete_all
+    removed_result_version = @request.show_refresh_version
+    assert_not_equal result_version, removed_result_version
+
+    @request.store_offers.create!(
+      provider: "ebooks_com",
+      external_id: "version-offer",
+      title: @request.book.title,
+      formats: [ "epub" ],
+      market: "PT",
+      drm_free: true,
+      storefront_url: "https://www.ebooks.com/en-pt/book/version-offer/version-offer/"
+    )
+    assert_not_equal removed_result_version, @request.show_refresh_version
+  end
+
   test "request broadcasts a refresh when visible state changes" do
     streams = capture_refresh_broadcasts(@request) do
       @request.update!(status: :searching)

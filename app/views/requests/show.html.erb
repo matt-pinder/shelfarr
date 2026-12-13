@@ -1,7 +1,12 @@
 <%= turbo_stream_from @request %>
 <% turbo_refreshes_with(method: :morph, scroll: :preserve) %>
 
-<div class="mx-auto max-w-4xl">
+<div class="mx-auto max-w-4xl"
+     <% unless @request.completed? %>
+       data-controller="request-live-refresh"
+       data-request-live-refresh-url-value="<%= live_version_request_path(@request) %>"
+       data-request-live-refresh-version-value="<%= @request.show_refresh_version %>"
+     <% end %>>
   <div class="mb-6">
     <%= link_to "&larr; Back to Requests".html_safe, requests_path, class: "text-blue-400 hover:text-blue-300" %>
   </div>

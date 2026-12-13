@@ -24,11 +24,11 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
       epub_path = File.join(dir, "b.epub")
       File.binwrite(mobi_path, "mobi")
       File.binwrite(epub_path, "epub")
-      mobi = Book.create!(title: "A Kindle Book", author: "Jane", book_type: :ebook,
+      mobi = requested_book!(title: "A Kindle Book", author: "Jane", book_type: :ebook,
         file_path: mobi_path)
-      epub = Book.create!(title: "An EPUB Book", author: "Jane", book_type: :ebook,
+      epub = requested_book!(title: "An EPUB Book", author: "Jane", book_type: :ebook,
         file_path: epub_path)
-      Book.create!(title: "An Audio Book", author: "Jane", book_type: :audiobook,
+      requested_book!(title: "An Audio Book", author: "Jane", book_type: :audiobook,
         file_path: mobi_path)
 
       get kindle_path, headers: { "User-Agent" => "Mozilla/5.0 (Kindle)" }
@@ -51,11 +51,11 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
       %w[same.epub same.mobi other.epub].each do |name|
         File.binwrite(File.join(dir, name), "book")
       end
-      epub = Book.create!(title: "Same Title", author: "Same Author", book_type: :ebook,
+      epub = requested_book!(title: "Same Title", author: "Same Author", book_type: :ebook,
         file_path: File.join(dir, "same.epub"))
-      mobi = Book.create!(title: " same title ", author: "same author", book_type: :ebook,
+      mobi = requested_book!(title: " same title ", author: "same author", book_type: :ebook,
         file_path: File.join(dir, "same.mobi"))
-      other_author = Book.create!(title: "Same Title", author: "Other Author", book_type: :ebook,
+      other_author = requested_book!(title: "Same Title", author: "Other Author", book_type: :ebook,
         file_path: File.join(dir, "other.epub"))
 
       get kindle_path
@@ -73,9 +73,9 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
       new_path = File.join(dir, "new.mobi")
       File.binwrite(old_path, "old")
       File.binwrite(new_path, "new")
-      Book.create!(title: "Older Title", book_type: :ebook, file_path: old_path,
+      requested_book!(title: "Older Title", book_type: :ebook, file_path: old_path,
         created_at: 2.days.ago)
-      Book.create!(title: "Newest Title", book_type: :ebook, file_path: new_path,
+      requested_book!(title: "Newest Title", book_type: :ebook, file_path: new_path,
         created_at: Time.current)
 
       get kindle_path
@@ -91,7 +91,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
       FileUtils.mkdir_p(folder)
       File.binwrite(File.join(folder, "book.epub"), "epub")
       File.binwrite(File.join(folder, "book.mobi"), "mobi")
-      book = Book.create!(title: "Folder Book", book_type: :ebook, file_path: folder)
+      book = requested_book!(title: "Folder Book", book_type: :ebook, file_path: folder)
 
       get kindle_path(q: "Folder Book")
       assert_select "a[href='#{kindle_download_path(book)}']", text: "Download book"
@@ -109,7 +109,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
       chapter_folder = File.join(folder, "ebook")
       FileUtils.mkdir_p(chapter_folder)
       File.binwrite(File.join(chapter_folder, "book.epub"), "epub")
-      book = Book.create!(title: "EPUB Folder", book_type: :ebook, file_path: folder)
+      book = requested_book!(title: "EPUB Folder", book_type: :ebook, file_path: folder)
 
       get kindle_path(q: "EPUB Folder")
       assert_select "a[href='#{kindle_download_path(book)}']", text: "Download book"
@@ -134,7 +134,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
   test "a book pointing at the output root cannot download other books" do
     with_ebook_root do |dir|
       File.binwrite(File.join(dir, "someone-else.mobi"), "private")
-      book = Book.create!(title: "Flat Import", book_type: :ebook, file_path: dir)
+      book = requested_book!(title: "Flat Import", book_type: :ebook, file_path: dir)
 
       get kindle_path(q: "Flat Import")
       assert_select "a[href='#{kindle_download_path(book)}']", count: 0
@@ -150,8 +150,8 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
       SettingsService.set(:ebook_output_path, dir)
       mobi_path = File.join(dir, "book.mobi")
       File.binwrite(mobi_path, "kindle bytes")
-      mobi = Book.create!(title: "A Kindle Book", book_type: :ebook, file_path: mobi_path)
-      unsupported = Book.create!(title: "An Unsupported Book", book_type: :ebook,
+      mobi = requested_book!(title: "A Kindle Book", book_type: :ebook, file_path: mobi_path)
+      unsupported = requested_book!(title: "An Unsupported Book", book_type: :ebook,
         file_path: File.join(dir, "book.xyz"))
 
       get kindle_download_path(mobi)
@@ -169,7 +169,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
     with_ebook_root do |dir|
       source_path = File.join(dir, "book.mobi")
       File.binwrite(source_path, "library original")
-      book = Book.create!(title: "A Kindle Book", author: "Jane Doe",
+      book = requested_book!(title: "A Kindle Book", author: "Jane Doe",
         book_type: :ebook, file_path: source_path)
       patched_path = File.join(dir, "patched.mobi")
       File.binwrite(patched_path, "personal document")
@@ -197,7 +197,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
       SettingsService.set(:ebook_output_path, dir)
       source_path = File.join(dir, "book.epub")
       File.binwrite(source_path, "epub bytes")
-      book = Book.create!(title: "An EPUB Book", author: "Jane Doe",
+      book = requested_book!(title: "An EPUB Book", author: "Jane Doe",
         book_type: :ebook, file_path: source_path)
       converted_path = File.join(dir, "converted.mobi")
       File.binwrite(converted_path, "converted bytes")
@@ -226,7 +226,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
     with_ebook_root do |dir|
       source_path = File.join(dir, "book.mobi")
       File.binwrite(source_path, "book")
-      book = Book.create!(title: "A/B: Test?", author: "Jane\\ Doe*", book_type: :ebook,
+      book = requested_book!(title: "A/B: Test?", author: "Jane\\ Doe*", book_type: :ebook,
         file_path: source_path)
 
       get kindle_download_path(book)
@@ -242,7 +242,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
     with_ebook_root do |dir|
       source_path = File.join(dir, "book.mobi")
       File.binwrite(source_path, "book")
-      book = Book.create!(title: "a" * 200, author: "Long Author", book_type: :ebook,
+      book = requested_book!(title: "a" * 200, author: "Long Author", book_type: :ebook,
         file_path: source_path)
 
       get kindle_download_path(book)
@@ -261,7 +261,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
       SettingsService.set(:ebook_output_path, dir)
       source_path = File.join(dir, "sample.epub")
       FileUtils.cp(Rails.root.join("test/fixtures/files/kindle_sample.epub"), source_path)
-      book = Book.create!(title: "Conversion Sample", book_type: :ebook, file_path: source_path)
+      book = requested_book!(title: "Conversion Sample", book_type: :ebook, file_path: source_path)
 
       get kindle_download_path(book)
 
@@ -273,7 +273,93 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
     SettingsService.set(:ebook_output_path, original_output_path) if defined?(original_output_path)
   end
 
+  test "catalog lists only ebooks requested by the signed-in user" do
+    with_ebook_root do |dir|
+      %w[mine theirs shared unrequested].each do |stem|
+        File.binwrite(File.join(dir, "#{stem}.mobi"), stem)
+      end
+      mine = requested_book!(title: "My Kindle Title", book_type: :ebook,
+        file_path: File.join(dir, "mine.mobi"))
+      theirs = requested_book!(user: users(:two), title: "Another User Title",
+        book_type: :ebook, file_path: File.join(dir, "theirs.mobi"))
+      shared = requested_book!(title: "Shared Requested Title", book_type: :ebook,
+        file_path: File.join(dir, "shared.mobi"))
+      Request.create!(book: shared, user: users(:two), status: :completed)
+      unrequested = Book.create!(title: "Uploaded Without Request", book_type: :ebook,
+        file_path: File.join(dir, "unrequested.mobi"))
+
+      get kindle_path
+      assert_response :success
+      assert_select "a[href='#{kindle_download_path(mine)}']", count: 1
+      assert_select "a[href='#{kindle_download_path(shared)}']", count: 1
+      assert_select "a[href='#{kindle_download_path(theirs)}']", count: 0
+      assert_select "a[href='#{kindle_download_path(unrequested)}']", count: 0
+
+      get kindle_path(q: "Another User Title")
+      assert_select ".book", count: 0
+
+      sign_out
+      sign_in_as(users(:two))
+      get kindle_path
+      assert_response :success
+      assert_select "a[href='#{kindle_download_path(theirs)}']", count: 1
+      assert_select "a[href='#{kindle_download_path(shared)}']", count: 1
+      assert_select "a[href='#{kindle_download_path(mine)}']", count: 0
+      get kindle_download_path(mine)
+      assert_response :not_found
+    end
+  end
+
+  test "download endpoint rejects other users and unrequested books" do
+    with_ebook_root do |dir|
+      path = File.join(dir, "other.epub")
+      File.binwrite(path, "not an epub")
+      other_user_book = requested_book!(user: users(:two), title: "Other User EPUB",
+        book_type: :ebook, file_path: path)
+      unrequested_book = Book.create!(title: "Unrequested EPUB", book_type: :ebook,
+        file_path: path)
+      KindleConversionService.stub(:call, ->(**) { flunk "must not convert unauthorised books" }) do
+        get kindle_download_path(other_user_book)
+        assert_response :not_found
+        get kindle_download_path(unrequested_book)
+        assert_response :not_found
+      end
+
+      sign_out
+      sign_in_as(users(:two))
+      get kindle_download_path(unrequested_book)
+      assert_response :not_found
+    end
+  end
+
+  test "user ownership is filtered before selecting the preferred duplicate format" do
+    with_ebook_root do |dir|
+      epub_path = File.join(dir, "mine.epub")
+      mobi_path = File.join(dir, "theirs.mobi")
+      File.binwrite(epub_path, "epub")
+      File.binwrite(mobi_path, "mobi")
+      mine = requested_book!(title: "Duplicate Book", author: "Same Author",
+        book_type: :ebook, file_path: epub_path)
+      theirs = requested_book!(user: users(:two), title: "duplicate book",
+        author: "same author", book_type: :ebook, file_path: mobi_path)
+      # More than one request for the same book must not duplicate catalog rows.
+      Request.create!(book: mine, user: users(:one), status: :completed)
+
+      get kindle_path
+      assert_response :success
+      assert_select ".book", count: 1
+      assert_select "a[href='#{kindle_download_path(mine)}']", count: 1
+      assert_select "a[href='#{kindle_download_path(theirs)}']", count: 0
+    end
+  end
+
   private
+
+  def requested_book!(user: users(:one), **attributes)
+    book = Book.create!(**attributes)
+    Request.create!(book: book, user: user, status: :completed)
+    book
+  end
 
   def with_ebook_root
     original_output_path = SettingsService.get(:ebook_output_path)

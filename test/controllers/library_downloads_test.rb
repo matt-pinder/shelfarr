@@ -67,20 +67,118 @@ class LibraryDownloadsTest < ActionDispatch::IntegrationTest
     FileUtils.remove_entry(sibling) if sibling
   end
 
-  test "upload-only directories are zipped with original content and UTF-8 filenames" do
+  test "upload-only ebook directories download original EPUB bytes with UTF-8 filenames" do
     directory = File.join(@root, "book")
     FileUtils.mkdir_p(directory)
     File.binwrite(File.join(directory, "Überblick.epub"), "German bytes")
     @book.update!(file_path: directory)
+
     get "/library/#{@book.id}/download"
+
+    assert_response :success
+    assert_equal "application/epub+zip", response.media_type
+    assert_equal "German bytes", response.body
+    disposition = response.headers.fetch("Content-Disposition")
+    assert_includes disposition, "attachment"
+    assert_includes disposition, "berblick.epub"
+    assert_match(/(?:%C3%9C|Überblick)/i, disposition)
+  end
+
+  test "folder-backed ebooks download EPUB rather than ZIP or cover art" do
+    directory = File.join(@root, "book")
+    FileUtils.mkdir_p(File.join(directory, "editions"))
+    File.binwrite(File.join(directory, "editions", "book.mobi"), "mobi bytes")
+    File.binwrite(File.join(directory, "editions", "book.epub"), "epub bytes")
+    File.binwrite(File.join(directory, "cover.jpg"), "cover bytes")
+    @book.update!(file_path: directory)
+
+    get download_library_path(@book)
+
+    assert_response :success
+    assert_equal "epub bytes", response.body
+    assert_includes response.headers["Content-Disposition"], "book.epub"
+    assert_not_equal "application/zip", response.media_type
+  end
+
+  test "folder-backed ebooks with only a MOBI download that MOBI" do
+    directory = File.join(@root, "mobi-book")
+    FileUtils.mkdir_p(directory)
+    File.binwrite(File.join(directory, "book.mobi"), "mobi bytes")
+    @book.update!(file_path: directory)
+
+    get download_library_path(@book)
+
+    assert_response :success
+    assert_equal "mobi bytes", response.body
+    assert_includes response.headers["Content-Disposition"], "book.mobi"
+  end
+
+  test "ebook selection never follows a file outside the authorized download roots" do
+    directory = File.join(@root, "escaped-ebook")
+    FileUtils.mkdir_p(directory)
+    outside = Dir.mktmpdir("private-ebook")
+    File.binwrite(File.join(outside, "secret.epub"), "secret contents")
+    File.symlink(File.join(outside, "secret.epub"), File.join(directory, "book.epub"))
+    @book.update!(file_path: directory)
+
+    get download_library_path(@book)
+
+    assert_redirected_to library_path(@book)
+    refute_includes response.body, "secret contents"
+  ensure
+    FileUtils.rm_rf(outside) if outside
+  end
+
+  test "ebook folders without supported book files still download as ZIP" do
+    directory = File.join(@root, "metadata-only")
+    FileUtils.mkdir_p(directory)
+    File.binwrite(File.join(directory, "cover.jpg"), "cover bytes")
+    @book.update!(file_path: directory)
+
+    get download_library_path(@book)
+
     assert_response :success
     assert_equal "application/zip", response.media_type
-    Zip::InputStream.open(StringIO.new(response.body)) do |zip|
-      entry = zip.get_next_entry
-      assert_equal "Überblick.epub".b, entry.name.b
-      assert_equal 0x0800, entry.gp_flags & 0x0800
-      assert_equal "German bytes", zip.read
-      assert_nil zip.get_next_entry
+  end
+
+  test "audiobook ZIP includes a naturally ordered playlist without changing the source" do
+    directory = File.join(@root, "audio")
+    FileUtils.mkdir_p(File.join(directory, "Disc 2"))
+    File.binwrite(File.join(directory, "chapter 10.mp3"), "tenth")
+    File.binwrite(File.join(directory, "chapter 2.mp3"), "second")
+    File.binwrite(File.join(directory, "Disc 2", "chapter 1.m4b"), "disc")
+    File.binwrite(File.join(directory, "book.epub"), "companion ebook")
+    SettingsService.set(:audiobook_output_path, @root)
+    @book.update!(file_path: directory, book_type: :audiobook)
+
+    get download_library_path(@book)
+
+    assert_response :success
+    assert_equal "application/zip", response.media_type
+    Zip::File.open_buffer(StringIO.new(response.body)) do |archive|
+      names = archive.entries.map(&:name)
+      assert_includes names, "playlist.m3u"
+      refute_includes names, "book.epub"
+      assert_equal "#EXTM3U\n./chapter 2.mp3\n./chapter 10.mp3\n./Disc 2/chapter 1.m4b\n",
+        archive.get_input_stream("playlist.m3u").read
+    end
+    refute File.exist?(File.join(directory, "playlist.m3u"))
+  end
+
+  test "audiobook ZIP retains an existing playlist without adding a second one" do
+    directory = File.join(@root, "has-playlist")
+    FileUtils.mkdir_p(directory)
+    File.binwrite(File.join(directory, "chapter 1.mp3"), "audio")
+    File.binwrite(File.join(directory, "my-list.M3U"), "#EXTM3U\nchapter 1.mp3\n")
+    SettingsService.set(:audiobook_output_path, @root)
+    @book.update!(file_path: directory, book_type: :audiobook)
+
+    get download_library_path(@book)
+
+    assert_response :success
+    Zip::File.open_buffer(StringIO.new(response.body)) do |archive|
+      assert_includes archive.entries.map(&:name), "my-list.M3U"
+      refute_includes archive.entries.map(&:name), "playlist.m3u"
     end
   end
 
