@@ -113,7 +113,7 @@ class KindleConversionService
   end
 
   def convert(input_path, output_path, directory, cover_path)
-    args = [ "ebook-convert", input_path, output_path, "--output-profile", "kindle" ]
+    args = [ "ebook-convert", input_path, output_path, "--output-profile", "kindle", "--share-not-sync" ]
     args += [ "--title", @book.title.to_s.first(500) ] if @book.title.present?
     args += [ "--authors", @book.author.to_s.first(500) ] if @book.author.present?
     args += [ "--cover", cover_path ] if cover_path

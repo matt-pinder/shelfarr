@@ -98,7 +98,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
 
       get kindle_download_path(book)
       assert_response :success
-      assert_includes response.headers.fetch("Content-Disposition"), "book.mobi"
+      assert_includes response.headers.fetch("Content-Disposition"), "Folder Book.mobi"
       assert_equal "mobi", response.body
     end
   end
@@ -156,7 +156,7 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
 
       get kindle_download_path(mobi)
       assert_response :success
-      assert_includes response.headers.fetch("Content-Disposition"), "book.mobi"
+      assert_includes response.headers.fetch("Content-Disposition"), "A Kindle Book.mobi"
 
       get kindle_download_path(unsupported)
       assert_response :not_found
@@ -165,13 +165,40 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
     SettingsService.set(:ebook_output_path, original_output_path) if defined?(original_output_path)
   end
 
+  test "MOBI download prepares a temporary copy instead of serving its original bytes" do
+    with_ebook_root do |dir|
+      source_path = File.join(dir, "book.mobi")
+      File.binwrite(source_path, "library original")
+      book = Book.create!(title: "A Kindle Book", author: "Jane Doe",
+        book_type: :ebook, file_path: source_path)
+      patched_path = File.join(dir, "patched.mobi")
+      File.binwrite(patched_path, "personal document")
+      invoked = false
+
+      KindleMobiPersonalDocumentService.stub(:call, ->(boundary:) {
+        assert_equal File.realpath(source_path), boundary.target
+        invoked = true
+        File.open(patched_path, "rb")
+      }) do
+        get kindle_download_path(book)
+      end
+
+      assert invoked
+      assert_response :success
+      assert_equal "personal document", response.body
+      assert_equal "library original", File.binread(source_path)
+      assert_includes response.headers.fetch("Content-Disposition"), "A Kindle Book-Jane Doe.mobi"
+    end
+  end
+
   test "EPUB download calls converter and returns MOBI" do
     original_output_path = SettingsService.get(:ebook_output_path)
     Dir.mktmpdir do |dir|
       SettingsService.set(:ebook_output_path, dir)
       source_path = File.join(dir, "book.epub")
       File.binwrite(source_path, "epub bytes")
-      book = Book.create!(title: "An EPUB Book", book_type: :ebook, file_path: source_path)
+      book = Book.create!(title: "An EPUB Book", author: "Jane Doe",
+        book_type: :ebook, file_path: source_path)
       converted_path = File.join(dir, "converted.mobi")
       File.binwrite(converted_path, "converted bytes")
       converted = false
@@ -189,10 +216,41 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
 
       assert converted
       assert_response :success
-      assert_includes response.headers.fetch("Content-Disposition"), "book-#{book.id}.mobi"
+      assert_includes response.headers.fetch("Content-Disposition"), "An EPUB Book-Jane Doe.mobi"
     end
   ensure
     SettingsService.set(:ebook_output_path, original_output_path) if defined?(original_output_path)
+  end
+
+  test "Kindle filename removes unsafe characters and preserves the MOBI extension" do
+    with_ebook_root do |dir|
+      source_path = File.join(dir, "book.mobi")
+      File.binwrite(source_path, "book")
+      book = Book.create!(title: "A/B: Test?", author: "Jane\\ Doe*", book_type: :ebook,
+        file_path: source_path)
+
+      get kindle_download_path(book)
+
+      assert_response :success
+      assert_includes response.headers.fetch("Content-Disposition"),
+        "A_B_ Test_-Jane_ Doe_.mobi"
+      assert_equal "book", response.body
+    end
+  end
+
+  test "Kindle filenames are limited to 120 UTF-8 bytes including extension" do
+    with_ebook_root do |dir|
+      source_path = File.join(dir, "book.mobi")
+      File.binwrite(source_path, "book")
+      book = Book.create!(title: "a" * 200, author: "Long Author", book_type: :ebook,
+        file_path: source_path)
+
+      get kindle_download_path(book)
+
+      assert_response :success
+      assert_includes response.headers.fetch("Content-Disposition"), "#{'a' * 103}-Long Author.mobi"
+      assert_equal "book", response.body
+    end
   end
 
   test "a real EPUB can be converted into a MOBI attachment" do
