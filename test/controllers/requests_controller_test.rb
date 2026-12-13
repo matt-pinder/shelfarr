@@ -2479,9 +2479,10 @@ class RequestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "application/zip", response.content_type
     assert_operator response.body.bytesize, :>, 0
     Zip::File.open_buffer(response.body) do |archive|
-      assert_equal [ "book.m4b", "cover.txt" ], archive.entries.map(&:name).sort
+      assert_equal [ "book.m4b", "cover.txt", "playlist.m3u" ], archive.entries.map(&:name).sort
       assert_equal "archived debrid audio", archive.read("book.m4b")
       assert_equal "regular sidecar", archive.read("cover.txt")
+      assert_equal "#EXTM3U\n./book.m4b\n", archive.read("playlist.m3u")
     end
   ensure
     FileUtils.rm_rf(temp_dir)
@@ -2811,6 +2812,25 @@ class RequestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Invalid file path", flash[:alert]
   ensure
     FileUtils.rm_rf(temp_dir)
+  end
+
+  test "request download sends a folder-backed ebook directly" do
+    root = Dir.mktmpdir("request-ebook-download")
+    directory = File.join(root, "Ebook")
+    FileUtils.mkdir_p(directory)
+    File.binwrite(File.join(directory, "book.epub"), "requested epub bytes")
+    File.binwrite(File.join(directory, "cover.jpg"), "cover bytes")
+    SettingsService.set(:ebook_output_path, root)
+    book = Book.create!(title: "Requested Book", author: "Reader", book_type: :ebook, file_path: directory)
+    request = Request.create!(book: book, user: @user, status: :completed)
+
+    get download_request_path(request)
+
+    assert_response :success
+    assert_equal "requested epub bytes", response.body
+    assert_includes response.headers["Content-Disposition"], "book.epub"
+  ensure
+    FileUtils.rm_rf(root) if root
   end
 
   test "download sends zipped directory" do

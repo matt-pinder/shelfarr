@@ -42,6 +42,7 @@ This fork adds a [Kindle-friendly library page and GHCR build workflow](docs/kin
 - **Hardcover Discover, Reading Lists & Authors** — Browse trending books, releases, genres, public lists, and author catalogs; preview your Hardcover Want to Read shelf or lists and request what you choose; follow authors for new releases. Nothing is requested until you confirm a preview. See [Hardcover discovery, reading lists, and authors](docs/hardcover.md)
 - **Smart Acquisition** — Search Prowlarr, Jackett or Newznab/NZBHydra2 indexers; download via qBittorrent, Decypharr, Deluge, Transmission, SABnzbd or NZBGet
 - **Direct Downloads** — Ebooks and audiobooks from Anna's Archive, ebooks from Z-Library, and public-domain audiobooks from LibriVox — no torrent client needed
+- **Library downloads** — Folder-backed ebooks download directly as EPUB/MOBI or another supported format (EPUB preferred); audiobook ZIPs include a naturally ordered `playlist.m3u` if none is supplied. Extract the ZIP before opening the playlist. Library files remain unchanged.
 - **Auto-Selection & Format Preferences** — Pick the best release automatically, scored by your preferred formats, bitrate and language
 - **Auto-Processing** — Rename and organize files with path/filename templates, then deliver to Audiobookshelf, BookOrbit or Grimmory watched folders
 - **Library Sync** — Automatic Audiobookshelf, BookOrbit or Grimmory scans after downloads complete
@@ -305,11 +306,6 @@ bin/quality commit --staged
 # Quiet full check plus coverage gate used by pre-push
 bin/quality push
 
-# Run individual parts (GitHub Actions runs these on separate runners)
-bin/quality push static    # RuboCop + Brakeman
-bin/quality push system    # Browser/system tests
-bin/quality push coverage  # Rails tests + coverage thresholds
-
 # Run coverage on demand
 bin/quality coverage
 bin/quality coverage --staged
@@ -323,8 +319,6 @@ bin/quality deep
 ```
 
 Passing runs stay quiet. On failure, the command prints only the relevant tool output.
-The full Rails test suite runs once in coverage mode; it is no longer repeated without coverage.
-CI runs static checks, system tests, and coverage independently in parallel.
 
 Mutation testing is opt-in per test class. Add `cover "YourConstant*"` to logic-heavy Minitest classes you want `mutant` to evaluate.
 

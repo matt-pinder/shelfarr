@@ -26,7 +26,7 @@ class LibraryDownloadArchiveService
   ARCHIVE_ADMISSION_RETRY_SECONDS = 0.05
   ARCHIVE_BUILD_SLOTS = 2
   ARCHIVE_LOCK_SHARDS = 256
-  CACHE_FORMAT_VERSION = 4
+  CACHE_FORMAT_VERSION = 5
   CACHE_DIRECTORY = Rails.root.join("tmp", "downloads").freeze
   ZIP_EOCD_SIGNATURE = "PK\x05\x06".b.freeze
   ZIP_LOCAL_SIGNATURE = "PK\x03\x04".b.freeze
@@ -173,6 +173,9 @@ class LibraryDownloadArchiveService
     if source_root.entries.size > MAX_ARCHIVE_ENTRIES
       raise UnsafePathError, "library directory contains too many entries"
     end
+    if source_root.entries.size + (generated_playlist(source_root) ? 1 : 0) > MAX_ARCHIVE_ENTRIES
+      raise ResourceLimitError, "library archive exceeds its entry budget"
+    end
 
     source_bytes = 0
     name_bytes = 0
@@ -283,6 +286,21 @@ class LibraryDownloadArchiveService
         FileCopyService.with_source_file(canonical_source_path, source_root: source_root) do |source|
           copy_to_archive(source, archive, output: output)
         end
+      end
+      if (playlist = generated_playlist(source_root))
+        name = AudiobookDownloadPlaylist::FILENAME
+        collision_key = portable_collision_key(name)
+        raise UnsafePathError, "playlist name collides with an existing archive entry" if used_names[collision_key]
+
+        @written_name_bytes += name.bytesize
+        raise ResourceLimitError, "library archive paths exceeded their byte budget while being written" if
+          @written_name_bytes > max_archive_name_bytes
+
+        entry = Zip::Entry.new("", name)
+        entry.gp_flags |= Zip::Entry::EFS
+        archive.put_next_entry(entry)
+        archive.write(playlist)
+        enforce_output_budget!(output)
       end
       archive.close_buffer
     ensure
@@ -428,6 +446,11 @@ class LibraryDownloadArchiveService
       [ name, manifest[2], manifest[2] == :file ? manifest[3] : 0 ]
     end.sort
 
+    if (playlist = generated_playlist(source_root))
+      expected << [ AudiobookDownloadPlaylist::FILENAME, :file, playlist.bytesize ]
+      expected.sort!
+    end
+
     file.rewind
     matches = false
     Zip::File.open_buffer(file) do |archive|
@@ -444,6 +467,22 @@ class LibraryDownloadArchiveService
       matches = actual == expected
     end
     matches
+  end
+
+  def generated_playlist(source_root)
+    return unless @book.respond_to?(:audiobook?) && @book.audiobook?
+
+    entries = archive_entries(source_root)
+    # A source directory can occupy the virtual playlist filename too.
+    return if entries.any? do |relative, manifest|
+      entry_name = safe_entry_name(relative, directory: manifest[2] == :directory)
+      portable_collision_key(entry_name) == portable_collision_key(AudiobookDownloadPlaylist::FILENAME)
+    end
+
+    paths = entries.filter_map do |relative, manifest|
+      safe_entry_name(relative, directory: false) if manifest[2] == :file
+    end
+    AudiobookDownloadPlaylist.build(paths)
   end
 
   def archive_entries(source_root)
