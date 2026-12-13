@@ -21,7 +21,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
       - name: Install native dependencies
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y calibre libvips
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y calibre libvips42t64
       - name: Set up Ruby
         uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:

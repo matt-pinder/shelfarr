@@ -305,6 +305,11 @@ bin/quality commit --staged
 # Quiet full check plus coverage gate used by pre-push
 bin/quality push
 
+# Run individual parts (GitHub Actions runs these on separate runners)
+bin/quality push static    # RuboCop + Brakeman
+bin/quality push system    # Browser/system tests
+bin/quality push coverage  # Rails tests + coverage thresholds
+
 # Run coverage on demand
 bin/quality coverage
 bin/quality coverage --staged
@@ -318,6 +323,8 @@ bin/quality deep
 ```
 
 Passing runs stay quiet. On failure, the command prints only the relevant tool output.
+The full Rails test suite runs once in coverage mode; it is no longer repeated without coverage.
+CI runs static checks, system tests, and coverage independently in parallel.
 
 Mutation testing is opt-in per test class. Add `cover "YourConstant*"` to logic-heavy Minitest classes you want `mutant` to evaluate.
 

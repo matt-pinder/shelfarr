@@ -26,7 +26,7 @@ class DockerWorkflowTest < ActiveSupport::TestCase
     commands = test_steps.filter_map { |step| step["run"] }
 
     assert_equal "test", @jobs.fetch("publish").fetch("needs")
-    assert commands.any? { |command| command.include?("calibre libvips") }
+    assert commands.any? { |command| command.include?("calibre libvips42t64") }
     assert commands.any? { |command| command.include?("bin/rails db:test:prepare") }
     assert commands.any? { |command| command.include?("kindle_controller_test.rb") &&
       command.include?("library_controller_test.rb") }
@@ -81,12 +81,55 @@ class DockerWorkflowTest < ActiveSupport::TestCase
     assert companion_commands.any? { |command| command.include?("dotnet format") && command.include?("--verify-no-changes") }
     assert companion_commands.any? { |command| command.include?("dotnet test") && command.include?("--no-restore") }
     assert companion_commands.any? { |command| command.include?("container-smoke.sh") }
+    assert companion_commands.any? { |command| command.include?("docker info") }
     assert filesystem_commands.any? { |command| command.include?("cifs-utils") }
     assert filesystem_commands.any? { |command| command.include?("cifs-smoke.sh") }
-    assert_equal [ "quality" ], jobs.fetch("filesystem-contracts").fetch("needs")
+    # CIFS contracts run independently of quality in the parallel CI workflow.
+    refute jobs.fetch("filesystem-contracts").key?("needs")
     assert_includes jobs.dig("filesystem-contracts", "strategy", "matrix", "runner"), "ubuntu-24.04-arm"
     assert_includes jobs.fetch("container").fetch("needs"), "filesystem-contracts"
     assert_equal false, container_build.dig("with", "push")
+  end
+
+  test "parallel quality jobs install their own native and integration dependencies" do
+    workflow = YAML.safe_load_file(Rails.root.join(".github/workflows/ci.yml"), aliases: true)
+    jobs = workflow.fetch("jobs")
+    quality = jobs.fetch("quality")
+    steps = quality.fetch("steps")
+    matrix = quality.dig("strategy", "matrix", "include")
+    packages = matrix.to_h do |entry|
+      [ entry.fetch("check"), entry.fetch("packages").split ]
+    end
+
+    assert_equal %w[coverage static system], packages.keys.sort
+    packages.each_value { |entries| assert_includes entries, "libvips42t64" }
+    assert_includes packages.fetch("coverage"), "iptables"
+    assert_includes packages.fetch("coverage"), "ffmpeg"
+    assert_includes packages.fetch("coverage"), "calibre"
+    refute_includes packages.fetch("static"), "calibre"
+    refute_includes packages.fetch("system"), "calibre"
+
+    install = steps.find { |step| step["name"] == "Install native dependencies" }
+    assert_equal "${{ matrix.packages }}", install.dig("env", "NATIVE_PACKAGES")
+    assert_includes install.fetch("run"), '"${packages[@]}"'
+
+    verify = steps.find { |step| step["name"] == "Verify job dependencies" }
+    assert_includes verify.fetch("run"), 'require "vips"'
+    assert_includes verify.fetch("run"), "google-chrome"
+    assert_includes verify.fetch("run"), "chromedriver"
+    %w[ebook-convert ffmpeg ffprobe ip6tables].each do |executable|
+      assert_includes verify.fetch("run"), executable
+    end
+    db = steps.find { |step| step["name"] == "Prepare test database" }
+    assert_nil db["if"], "static checks also load Rails through the SkippedTest cop"
+    assert_equal "bin/rails db:test:prepare", db.fetch("run")
+    assert_equal "bin/quality push ${{ matrix.check }}",
+      steps.find { |step| step["name"] == "Run quality check" }.fetch("run")
+
+    filesystem = jobs.fetch("filesystem-contracts").fetch("steps")
+    assert filesystem.any? { |step| step.fetch("run", "").include?("cifs-utils libvips42t64") }
+    assert filesystem.any? { |step| step.fetch("run", "").include?("docker info") }
+    assert filesystem.any? { |step| step.fetch("run", "").include?("mount.cifs") }
   end
 
   test "companion build inputs and upstream source are immutable" do
