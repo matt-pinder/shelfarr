@@ -99,6 +99,7 @@ jobs:
           push: true
           tags: ${{ steps.companion.outputs.tags }}
           labels: ${{ steps.companion.outputs.labels }}
-          build-args: APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+          # .NET's Version property requires a version, not a commit SHA.
+          build-args: APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
           cache-from: type=gha,scope=libation-companion
           cache-to: type=gha,mode=max,scope=libation-companion

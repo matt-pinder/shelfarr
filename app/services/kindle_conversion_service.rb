@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "timeout"
+require "net/http"
 
 # Convert an authorized, pinned library file into a temporary MOBI attachment.
 # The source is copied from its descriptor before invoking Calibre so a later
@@ -11,16 +12,18 @@ class KindleConversionService
   MAX_SOURCE_BYTES = 256 * 1024 * 1024
   MAX_OUTPUT_BYTES = 256 * 1024 * 1024
   MAX_SECONDS = 120
+  MAX_COVER_BYTES = 5 * 1024 * 1024
 
   class Error < StandardError; end
 
-  def self.call(boundary:, input_format:)
-    new(boundary, input_format).call
+  def self.call(boundary:, input_format:, book:)
+    new(boundary, input_format, book).call
   end
 
-  def initialize(boundary, input_format)
+  def initialize(boundary, input_format, book)
     @boundary = boundary
     @input_format = input_format
+    @book = book
   end
 
   def call
@@ -32,7 +35,9 @@ class KindleConversionService
       input_path = File.join(directory, "input.#{@input_format}")
       output_path = File.join(directory, "output.mobi")
       copy_input(input_path)
-      convert(input_path, output_path, directory)
+      cover_path = fetch_cover(directory)
+      cover_path = nil if RemoteResult.failed?(cover_path)
+      convert(input_path, output_path, directory, cover_path)
       stat = File.lstat(output_path)
       raise Error, "conversion produced no usable output" unless stat.file? &&
         stat.size.positive? && stat.size <= MAX_OUTPUT_BYTES
@@ -61,10 +66,60 @@ class KindleConversionService
     source&.close
   end
 
-  def convert(input_path, output_path, directory)
+  def fetch_cover(directory)
+    return if @book.cover_url.blank?
+
+    endpoint = OutboundUrlGuard.validate!(@book.cover_url)
+    return unless endpoint.use_ssl? && endpoint.uri.userinfo.nil?
+
+    cover_path = nil
+    Net::HTTP.start(endpoint.host, endpoint.port, use_ssl: true,
+      ipaddr: endpoint.ipaddr, open_timeout: 5, read_timeout: 10) do |http|
+      http.request(Net::HTTP::Get.new(endpoint.uri)) do |incoming|
+        next unless incoming.is_a?(Net::HTTPSuccess)
+        next if incoming["Content-Length"].to_i > MAX_COVER_BYTES
+
+        extension = { "image/jpeg" => "jpg", "image/png" => "png" }[incoming.content_type]
+        next unless extension
+
+        path = File.join(directory, "cover.#{extension}")
+        bytes = 0
+        File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
+          file.binmode
+          incoming.read_body do |chunk|
+            bytes += chunk.bytesize
+            raise Error, "cover is too large" if bytes > MAX_COVER_BYTES
+
+            file.write(chunk)
+          end
+        end
+        cover_path = path if valid_cover?(path, extension)
+      end
+    end
+    cover_path
+  rescue OutboundUrlGuard::BlockedUrlError, Error, Net::HTTPError, IOError,
+    SystemCallError, SocketError, Timeout::Error, OpenSSL::SSL::SSLError => error
+    Rails.logger.info "[Kindle] Catalog cover unavailable (#{error.class})"
+    RemoteResult::Failed.new(error)
+  end
+
+  def valid_cover?(path, extension)
+    File.open(path, "rb") do |file|
+      header = file.read(8)
+      return header&.start_with?("\xFF\xD8".b) if extension == "jpg"
+
+      header == "\x89PNG\r\n\x1A\n".b
+    end
+  end
+
+  def convert(input_path, output_path, directory, cover_path)
+    args = [ "ebook-convert", input_path, output_path, "--output-profile", "kindle" ]
+    args += [ "--title", @book.title.to_s.first(500) ] if @book.title.present?
+    args += [ "--authors", @book.author.to_s.first(500) ] if @book.author.present?
+    args += [ "--cover", cover_path ] if cover_path
     pid = Process.spawn({ "HOME" => directory, "TMPDIR" => directory,
       "QT_QPA_PLATFORM" => "offscreen" },
-      "ebook-convert", input_path, output_path, "--output-profile", "kindle",
+      *args,
       out: File::NULL, err: File::NULL, pgroup: true,
       rlimit_fsize: MAX_OUTPUT_BYTES)
     status = Timeout.timeout(MAX_SECONDS) { Process.waitpid2(pid).last }

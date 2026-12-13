@@ -49,6 +49,8 @@ class DockerWorkflowTest < ActiveSupport::TestCase
     assert_equal [ ".", "./services/libation_companion" ], builds.map { |step| step.dig("with", "context") }
     assert builds.all? { |step| step.dig("with", "push") == true }
     assert builds.all? { |step| step.dig("with", "platforms") == "linux/amd64,linux/arm64" }
+    assert_equal "APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}",
+      builds.last.dig("with", "build-args")
   end
 
   test "workflow actions use immutable commit references" do

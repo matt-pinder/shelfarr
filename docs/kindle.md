@@ -4,6 +4,8 @@ Open `http://YOUR-SERVER:5056/kindle` on the Kindle and sign in with a Shelfarr 
 
 The Kindle catalog shows one recommended copy for each title and author. It prefers an existing MOBI file, then other Kindle files and rich ebook sources, with plain text and PDF lower in the order. The same title by a different author remains a separate entry. A book with no supported file remains visible without a download button.
 
+For converted books, Shelfarr embeds the catalog cover in the MOBI when it can fetch a JPEG or PNG cover image. If the image cannot be fetched, Calibre uses any cover already embedded in the source ebook. Direct Kindle-format downloads keep their existing file metadata and cover.
+
 ## Publish your fork to GHCR
 
 Push this branch to your fork's `main` branch. The [Publish fork images workflow](../.github/workflows/docker.yml) builds `linux/amd64` and `linux/arm64` images and publishes:
