@@ -13,6 +13,7 @@ class KindleController < ActionController::Base
   # converting. Rich source formats come before plain text and PDF.
   FORMAT_PRIORITY = %w[mobi azw prc azw3 epub fb2 docx odt html rtf txt pdf djvu].freeze
   PAGE_SIZE = 25
+  MAX_DOWNLOAD_FILENAME_BYTES = 120
   MAX_DIRECTORY_ENTRIES = 500
   MAX_DIRECTORY_DEPTH = 5
 
@@ -46,18 +47,50 @@ class KindleController < ActionController::Base
     if CONVERTIBLE_FORMATS.include?(input_format)
       file = KindleConversionService.call(boundary: boundary,
         input_format: input_format, book: @book)
-      send_pinned_file(file, filename: "book-#{@book.id}.mobi", type: "application/x-mobipocket-ebook")
+      send_pinned_file(file, filename: kindle_download_filename(@book),
+        type: "application/x-mobipocket-ebook")
+    elsif input_format == "mobi"
+      file = KindleMobiPersonalDocumentService.call(boundary: boundary)
+      send_pinned_file(file, filename: kindle_download_filename(@book),
+        type: "application/x-mobipocket-ebook")
     else
       send_single_file(boundary, @book)
     end
-  rescue KindleConversionService::Error => error
-    Rails.logger.warn "[Kindle] Conversion failed for book ##{@book&.id}: #{error.message}"
-    redirect_to kindle_path, alert: "This book could not be converted. Please try another file."
+  rescue KindleConversionService::Error, KindleMobiPersonalDocumentService::Error => error
+    Rails.logger.warn "[Kindle] Download preparation failed for book ##{@book&.id}: #{error.message}"
+    redirect_to kindle_path, alert: "This book could not be prepared. Please try another file."
   rescue LibraryFileDownload::UnsafeDownloadPathError, Errno::ENOENT, SystemCallError, ArgumentError
     head :not_found
   end
 
   private
+
+  # Use metadata rather than a source path or database ID for Kindle downloads.
+  # Keep names short and portable for older Kindle browsers and USB transfers.
+  def kindle_download_filename(book)
+    extension = ".mobi"
+    parts = [ book.title, book.author ].filter_map do |part|
+      value = part.to_s.encode(Encoding::UTF_8, invalid: :replace,
+        undef: :replace, replace: "_").unicode_normalize(:nfc)
+      value = value.gsub(/[\/\\:*?"<>|\x00-\x1f\x7f]/, "_").gsub(/\s+/, " ").strip
+      value = value.sub(/[ .]+\z/, "")
+      value.presence
+    end
+    limit = MAX_DOWNLOAD_FILENAME_BYTES - extension.bytesize
+    stem = parts.join("-")
+    if stem.bytesize > limit && parts.length == 2
+      # Keep the author's name even when a long title needs truncation.
+      author = FilenameBytes.utf8(parts.last.byteslice(0, 50).to_s.scrub(""))
+      title_limit = limit - author.bytesize - 1
+      title = FilenameBytes.utf8(parts.first.byteslice(0, title_limit).to_s.scrub(""))
+      stem = "#{title}-#{author}"
+    end
+    stem = "book-#{book.id}" if stem.blank?
+    stem = FilenameBytes.utf8(stem.byteslice(0, limit).to_s.scrub(""))
+      .sub(/[ .]+\z/, "")
+    stem = "book-#{book.id}" if stem.blank?
+    "#{stem}#{extension}"
+  end
 
   def format_priority_sql
     "CASE #{FORMAT_PRIORITY.each_with_index.map { |format, rank|

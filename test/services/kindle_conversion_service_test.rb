@@ -50,6 +50,8 @@ class KindleConversionServiceTest < ActiveSupport::TestCase
       end
     end
 
+    assert_includes command, "--share-not-sync"
+    refute_includes command, "--personal-doc" # Does not affect conversion output.
     assert_includes command, "--title"
     assert_includes command, "The Storm Sister"
     assert_includes command, "--authors"
