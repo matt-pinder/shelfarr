@@ -1,5 +1,8 @@
 <h1>Kindle Library</h1>
-<p>Your requested ebooks, newest first. Choose a book to save to your Kindle.</p>
+<p><%= Current.user.admin? ? "All acquired ebooks, newest first. Download or manage any title." : "Your requested ebooks, newest first. Choose a book to save to your Kindle." %></p>
+<% if Current.user.admin? %>
+  <p><a href="<%= requests_path %>">Manage all requests</a> | <a href="<%= library_index_path %>">Manage full library</a></p>
+<% end %>
 <% if flash[:alert].present? %><p role="alert"><%= flash[:alert] %></p><% end %>
 
 <form action="<%= kindle_path %>" method="get">
@@ -9,7 +12,7 @@
 </form>
 
 <% if @books.empty? %>
-  <p>No acquired ebooks from your requests found.</p>
+  <p><%= Current.user.admin? ? "No acquired ebooks found." : "No acquired ebooks from your requests found." %></p>
 <% end %>
 
 <% @books.each do |book| %>
@@ -22,6 +25,9 @@
       <a class="download" href="<%= kindle_download_path(book) %>">Download book</a>
     <% else %>
       <p>No supported ebook file is available for this title.</p>
+    <% end %>
+    <% if Current.user.admin? %>
+      <p><a href="<%= library_path(book) %>">Manage in library</a></p>
     <% end %>
   </div>
 <% end %>

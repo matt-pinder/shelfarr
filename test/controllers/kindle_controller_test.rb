@@ -274,6 +274,10 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "catalog lists only ebooks requested by the signed-in user" do
+    # The second fixture user is an admin by default; use two regular users
+    # when verifying request ownership restrictions.
+    users(:two).update!(role: :user)
+
     with_ebook_root do |dir|
       %w[mine theirs shared unrequested].each do |stem|
         File.binwrite(File.join(dir, "#{stem}.mobi"), stem)
@@ -310,7 +314,85 @@ class KindleControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "admin sees and can manage all acquired ebooks including other users and uploads" do
+    with_ebook_root do |dir|
+      %w[mine theirs uploaded audio].each do |stem|
+        File.binwrite(File.join(dir, "#{stem}.txt"), "#{stem} bytes")
+      end
+      mine = requested_book!(title: "Admin Own Book", book_type: :ebook,
+        file_path: File.join(dir, "mine.txt"))
+      theirs = requested_book!(user: users(:two), title: "Admin Other User Book",
+        book_type: :ebook, file_path: File.join(dir, "theirs.txt"))
+      uploaded = Book.create!(title: "Admin Uploaded Book", book_type: :ebook,
+        file_path: File.join(dir, "uploaded.txt"))
+      audio = requested_book!(title: "Admin Audio Book", book_type: :audiobook,
+        file_path: File.join(dir, "audio.txt"))
+
+      sign_out
+      sign_in_as(users(:two))
+      get kindle_path
+      assert_response :success
+      assert_select "a[href='#{requests_path}']", text: "Manage all requests"
+      assert_select "a[href='#{library_index_path}']", text: "Manage full library"
+      [ mine, theirs, uploaded ].each do |book|
+        assert_select "a[href='#{kindle_download_path(book)}']", count: 1
+        assert_select "a[href='#{library_path(book)}']", text: "Manage in library"
+      end
+      assert_select "a[href='#{kindle_download_path(audio)}']", count: 0
+
+      get kindle_path(q: "Uploaded")
+      assert_select "a[href='#{kindle_download_path(uploaded)}']", count: 1
+      assert_select "a[href='#{kindle_download_path(mine)}']", count: 0
+
+      get kindle_download_path(mine)
+      assert_response :success
+      assert_equal "mine bytes", response.body
+      get kindle_download_path(uploaded)
+      assert_response :success
+      assert_equal "uploaded bytes", response.body
+
+      sign_out
+      sign_in_as(users(:one))
+      get kindle_path
+      assert_select "a[href='#{kindle_download_path(mine)}']", count: 1
+      assert_select "a[href='#{kindle_download_path(theirs)}']", count: 0
+      assert_select "a[href='#{kindle_download_path(uploaded)}']", count: 0
+      assert_select "a[href='#{library_path(mine)}']", count: 0
+      assert_select "a[href='#{requests_path}']", text: "Manage all requests", count: 0
+      get kindle_download_path(uploaded)
+      assert_response :not_found
+    end
+  end
+
+  test "admin duplicate titles prefer MOBI across all users while regular users keep their own copy" do
+    with_ebook_root do |dir|
+      epub_path = File.join(dir, "mine.epub")
+      mobi_path = File.join(dir, "other.mobi")
+      File.binwrite(epub_path, "epub")
+      File.binwrite(mobi_path, "mobi")
+      mine = requested_book!(title: "Cross User Duplicate", author: "Book Author",
+        book_type: :ebook, file_path: epub_path)
+      theirs = requested_book!(user: users(:two), title: "cross user duplicate",
+        author: "book author", book_type: :ebook, file_path: mobi_path)
+
+      get kindle_path
+      assert_select "a[href='#{kindle_download_path(mine)}']", count: 1
+      assert_select "a[href='#{kindle_download_path(theirs)}']", count: 0
+
+      sign_out
+      sign_in_as(users(:two))
+      get kindle_path
+      assert_select ".book", count: 1
+      assert_select "a[href='#{kindle_download_path(theirs)}']", count: 1
+      assert_select "a[href='#{kindle_download_path(mine)}']", count: 0
+    end
+  end
+
   test "download endpoint rejects other users and unrequested books" do
+    # Admins intentionally have full download access. This test exercises
+    # the restriction between two regular users instead.
+    users(:two).update!(role: :user)
+
     with_ebook_root do |dir|
       path = File.join(dir, "other.epub")
       File.binwrite(path, "not an epub")

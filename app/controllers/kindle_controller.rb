@@ -65,11 +65,15 @@ class KindleController < ActionController::Base
 
   private
 
-  # Only expose acquired ebooks linked to this signed-in user, including for
-  # admins. Filter before title/author ranking so another user's preferred
-  # format cannot hide this user's requested copy.
+  # Admins manage all acquired ebooks (including uploads with no request).
+  # Regular users only see ebooks linked to their own requests. Apply the
+  # ownership filter before title/author deduplication to avoid cross-user
+  # preferred-format results hiding a user's eligible copy.
   def requested_ebooks
-    Book.acquired.ebooks.where(id: Request.for_user(Current.user).select(:book_id))
+    ebooks = Book.acquired.ebooks
+    return ebooks if Current.user.admin?
+
+    ebooks.where(id: Request.for_user(Current.user).select(:book_id))
   end
 
   # Use metadata rather than a source path or database ID for Kindle downloads.
