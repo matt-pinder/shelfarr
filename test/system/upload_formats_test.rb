@@ -23,10 +23,12 @@ class UploadFormatsTest < ApplicationSystemTestCase
       input.dispatchEvent(new Event("change", {bubbles: true}));
     JS
 
-    assert_text "2 supported files selected from folder"
+    assert_text "2 supported files selected from folder", wait: 15
+    assert_equal "folder", find("[data-upload-form-target='mode']", visible: :all).value
+    assert_equal 2, page.evaluate_script("document.querySelector('[data-upload-form-target=folderInput]').files.length")
     assert_enqueued_jobs 2, only: UploadProcessingJob do
       click_button "Upload"
-      assert_text "2 files uploaded successfully. Processing started."
+      assert_text "2 files uploaded successfully. Processing started.", wait: 15
     end
     assert_equal [ "Existing Book.m4b", "New Book.FLAC" ],
       Upload.where(user: users(:one)).order(:original_filename).pluck(:original_filename)

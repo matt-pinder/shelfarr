@@ -66,6 +66,24 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert User.find_by!(username: "second_admin").admin?
   end
 
+  test "admin can create a user with a ten-character password" do
+    sign_in_as(@admin)
+
+    assert_difference -> { User.count }, 1 do
+      post sign_up_url, params: {
+        user: {
+          name: "Ten Character User",
+          username: "ten_char_user",
+          password: "Passw0rd12",
+          password_confirmation: "Passw0rd12"
+        }
+      }
+    end
+
+    assert_redirected_to admin_users_path
+    assert User.find_by!(username: "ten_char_user").authenticate("Passw0rd12")
+  end
+
   test "create renders validation errors" do
     sign_in_as(@admin)
 
