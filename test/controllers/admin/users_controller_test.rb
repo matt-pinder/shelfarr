@@ -63,6 +63,23 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert User.find_by(username: "reader_three").user?
   end
 
+  test "create accepts ten-character passwords" do
+    assert_difference -> { User.count }, 1 do
+      post admin_users_url, params: {
+        user: {
+          name: "Ten Character User",
+          username: "ten_char_admin",
+          password: "Passw0rd12",
+          password_confirmation: "Passw0rd12",
+          role: "user"
+        }
+      }
+    end
+
+    assert_redirected_to admin_users_path
+    assert User.find_by!(username: "ten_char_admin").authenticate("Passw0rd12")
+  end
+
   test "create renders errors for invalid user" do
     assert_no_difference -> { User.count } do
       post admin_users_url, params: {

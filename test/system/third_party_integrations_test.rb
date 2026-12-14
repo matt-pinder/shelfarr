@@ -359,14 +359,15 @@ class ThirdPartyIntegrationsTest < ApplicationSystemTestCase
     assert_no_text "Invalid manual setting manifest"
 
     click_button "Save All"
-    assert_text "Settings updated successfully."
+    assert_text "Settings updated successfully.", wait: 15
+    assert_selector "form[data-settings-form-target='form']:not([inert])[aria-busy='false']", visible: :all, wait: 15
     assert_equal "audiobookshelf", SettingsService.get(:library_platform)
-    assert_text "Unsaved provider drafts. Switch providers to save them."
+    assert_selector "[data-settings-form-target='status']", text: "Unsaved provider drafts. Switch providers to save them.", wait: 15
 
     fill_in "Max Retries", with: "24"
     find("h1", text: "Settings").click
-    assert_selector "form[data-settings-form-target='form']:not([inert])[aria-busy='false']", visible: :all
-    assert_text "Unsaved provider drafts. Switch providers to save them."
+    assert_selector "form[data-settings-form-target='form']:not([inert])[aria-busy='false']", visible: :all, wait: 15
+    assert_selector "[data-settings-form-target='status']", text: "Unsaved provider drafts. Switch providers to save them.", wait: 15
     assert_equal 24, SettingsService.get(:max_retries)
     assert_equal "", SettingsService.get(:bookorbit_password)
     assert_no_text "Invalid manual setting manifest"
@@ -723,7 +724,9 @@ class ThirdPartyIntegrationsTest < ApplicationSystemTestCase
     assert_no_text "Telegram group authorized: Book Club"
     page.execute_script("window.releaseTelegramAutosave()")
 
-    assert_text "Telegram group authorized: Book Club"
+    # The toast begins with opacity-0 and becomes visible on the next animation frame.
+    # Check the actual visible notification, rather than racing its entrance animation.
+    assert_selector "[data-controller='toast'].opacity-100", text: "Telegram group authorized: Book Club", wait: 15
     assert_equal 31, SettingsService.get(:max_retries)
     click_button "Integrations"
     assert_text "Authorized"

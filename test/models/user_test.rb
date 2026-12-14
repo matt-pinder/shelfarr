@@ -1,7 +1,7 @@
 require "test_helper"
 
 class UserTest < ActiveSupport::TestCase
-  # Use a password that meets all requirements: 12+ chars, uppercase, lowercase, number
+  # Use a password that meets all requirements: 10+ chars, uppercase, lowercase, number
   VALID_PASSWORD = "Password123!".freeze
 
   test "downcases and strips username" do
@@ -20,10 +20,15 @@ class UserTest < ActiveSupport::TestCase
     assert user.valid?
   end
 
-  test "validates password minimum length" do
-    user = User.new(name: "Test", username: "testuser", password: "Short1")
+  test "rejects a nine-character password" do
+    user = User.new(name: "Test", username: "testuser", password: "Passw0rd1")
     assert_not user.valid?
-    assert user.errors[:password].any?
+    assert_includes user.errors[:password], "is too short (minimum is 10 characters)"
+  end
+
+  test "accepts a ten-character password" do
+    user = User.new(name: "Test", username: "testuser", password: "Passw0rd12")
+    assert user.valid?, user.errors.full_messages.join(", ")
   end
 
   test "validates password complexity" do

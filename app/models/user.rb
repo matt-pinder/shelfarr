@@ -32,7 +32,7 @@ class User < ApplicationRecord
     scope: :oidc_provider,
     conditions: -> { where(deleted_at: nil) }
   }, allow_nil: true
-  validates :password, length: { minimum: 12 },
+  validates :password, length: { minimum: 10 },
     format: {
       with: /\A(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+\z/,
       message: "must include at least one lowercase letter, one uppercase letter, and one number"

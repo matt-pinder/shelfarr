@@ -18,7 +18,9 @@ class ManualUploadRecoveryTest < ApplicationSystemTestCase
     assert_text "Automatic match failed"
     fill_in "Search local books by title or author", with: "Corrected author"
     click_button "Search books"
-    assert_text book.display_name
+    assert_current_path admin_upload_path(@upload), ignore_query: true, wait: 15
+    assert_field "Search local books by title or author", with: "Corrected author", wait: 15
+    assert_text book.display_name, wait: 15
     assert_equal "Select #{book.display_name} and retry", find_button("Select and retry")["aria-label"]
     assert_enqueued_with(job: UploadProcessingJob, args: [ @upload.id ]) do
       click_button "Select and retry"

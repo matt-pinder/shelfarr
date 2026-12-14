@@ -3,7 +3,7 @@
 require "test_helper"
 
 class ProfilesControllerTest < ActionDispatch::IntegrationTest
-  # Passwords must meet requirements: 12+ chars, uppercase, lowercase, number
+  # Passwords must meet requirements: 10+ chars, uppercase, lowercase, number
   FIXTURE_PASSWORD = "Password123!".freeze
   NEW_VALID_PASSWORD = "NewPassword456!".freeze
 
@@ -199,6 +199,16 @@ class ProfilesControllerTest < ActionDispatch::IntegrationTest
       user: { password: NEW_VALID_PASSWORD, password_confirmation: "Different123!" }
     }
     assert_response :unprocessable_entity
+  end
+
+  test "update_password accepts ten-character passwords" do
+    patch update_password_profile_path, params: {
+      current_password: FIXTURE_PASSWORD,
+      user: { password: "Passw0rd12", password_confirmation: "Passw0rd12" }
+    }
+
+    assert_redirected_to profile_path
+    assert @user.reload.authenticate("Passw0rd12")
   end
 
   test "update_password requires minimum length" do

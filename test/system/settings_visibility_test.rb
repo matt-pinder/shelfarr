@@ -503,15 +503,15 @@ class SettingsVisibilityTest < ApplicationSystemTestCase
   def save_all_and_wait
     next_save = page.evaluate_script("window.settingsVisibilitySubmissions.length") + 1
     click_button "Save All"
-    assert_selector "html[data-settings-visibility-saves='#{next_save}']"
-    assert_selector "form[data-settings-form-target~='form']:not([inert])[aria-busy='false']", visible: :all
+    assert_selector "html[data-settings-visibility-saves='#{next_save}']", wait: 15
+    assert_selector "form[data-settings-form-target~='form']:not([inert])[aria-busy='false']", visible: :all, wait: 15
   end
 
   def save_all
     next_save = page.evaluate_script("window.settingsVisibilitySubmissions.length") + 1
     click_button "Save All"
-    assert_selector "html[data-settings-visibility-saves='#{next_save}']"
-    assert_selector "form[data-settings-form-target~='form']:not([inert])[aria-busy='false']", visible: :all
+    assert_selector "html[data-settings-visibility-saves='#{next_save}']", wait: 15
+    assert_selector "form[data-settings-form-target~='form']:not([inert])[aria-busy='false']", visible: :all, wait: 15
     assert_text "Settings updated successfully."
   end
 

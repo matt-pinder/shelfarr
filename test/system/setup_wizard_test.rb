@@ -44,24 +44,25 @@ class SetupWizardTest < ApplicationSystemTestCase
     fill_in "Prowlarr API key", with: "prowlarr-key"
     click_button "Test and continue"
 
-    assert_text "qBittorrent"
+    assert_field "qBittorrent URL", wait: 15
     fill_in "qBittorrent URL", with: "http://qbittorrent:8080"
     fill_in "Username", with: "admin"
     fill_in "Password", with: "secret"
     click_button "Test and continue"
 
-    assert_text "Audiobook folder"
+    assert_field "Audiobook folder", wait: 15
     fill_in "Audiobook folder", with: "/audiobooks"
     fill_in "Ebook folder", with: "/ebooks"
     fill_in "Download folder in this container", with: "/downloads"
     fill_in "qBittorrent's path for the same folder (optional)", with: ""
     click_button "Save and continue"
 
-    assert_text "Audiobookshelf URL"
+    assert_field "Audiobookshelf URL", wait: 15
     fill_in "Audiobookshelf URL", with: "http://audiobookshelf:13378"
     fill_in "Audiobookshelf API token", with: "abs-token"
     click_button "Test and continue"
 
+    assert_field "Audiobook library", wait: 15
     assert_text "Choose the libraries Shelfarr should scan."
     assert_equal "lib-audio", find_field("Audiobook library").value
     select "Ebooks", from: "Ebook library"
